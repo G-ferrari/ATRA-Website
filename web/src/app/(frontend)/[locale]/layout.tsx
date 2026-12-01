@@ -8,6 +8,7 @@ import { AvisoDeCookies } from '@/components/layout/aviso-de-cookies'
 import { Casca } from '@/components/layout/casca'
 import { Gtm } from '@/components/layout/gtm'
 import { Lusha } from '@/components/layout/lusha'
+import { NormalizadorDeTelefone } from '@/components/layout/normalizador-de-telefone'
 import { RdStation } from '@/components/layout/rd-station'
 import { RastreioDeSaida } from '@/components/layout/rastreio-de-saida'
 import { CapturaDeUtm } from '@/components/layout/captura-de-utm'
@@ -166,6 +167,10 @@ export default async function LocaleLayout({ children }: LayoutProps<'/[locale]'
         <Lusha siteId={rastreamento.lushaSiteId} />
         {/* D-54: o monitoramento do RD Station Marketing, também atrás de marketing. */}
         <RdStation loaderId={rastreamento.rdStationLoaderId} />
+        {/* 01/12: telefone em `+5511999998888` antes de o RD ler o formulário.
+            Fica fora do `RdStation` porque vale também sem o aceite — o envio
+            pelo servidor manda o mesmo campo. */}
+        <NormalizadorDeTelefone />
         {/* MIG-156: outbound_click por listener delegado — inerte sem GTM ou
             sem consentimento, e não desenha nada. */}
         <RastreioDeSaida />

@@ -230,7 +230,7 @@ describe('montarPayload', () => {
       conversion_identifier: 'site-contato',
       email: 'lead@empresa.com.br',
       name: 'Maria',
-      personal_phone: '11 99999-0000',
+      personal_phone: '+5511999990000',
       company_name: 'Empresa X',
     })
   })

@@ -31,6 +31,7 @@ import { caminhoDoResultado, ehTokenDoResultado } from '@/lib/diagnostico-maturi
 import { identificadorPadraoDoEbook } from '@/lib/formatos-de-integracao'
 import { isLocale, type Locale } from '@/lib/locales'
 import { absoluta } from '@/lib/seo'
+import { telefoneE164 } from '@/lib/telefone'
 import { CAIXA_MARCADA } from '@/lib/formularios-do-admin'
 import type { FormularioDoRd, IntegracaoRd } from '@/types/content'
 
@@ -314,7 +315,10 @@ export function montarPayload(
   }
   const nome = doc.name?.trim()
   if (nome) payload.name = nome
-  const telefone = doc.phone?.trim()
+  /* No formato que o RD aceita (`+5511999998888`). O navegador já manda assim
+   * (`NormalizadorDeTelefone`), mas envio sem JavaScript e lead antigo
+   * reenviado chegam como foram digitados. */
+  const telefone = telefoneE164(doc.phone ?? '')
   if (telefone) payload.personal_phone = telefone
   const empresa = doc.company?.trim()
   if (empresa) payload.company_name = empresa

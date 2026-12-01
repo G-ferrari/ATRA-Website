@@ -22,7 +22,10 @@ import { congelado } from '@/lib/e2e'
  *
  * ⚠️ Os leads dos formulários **não** dependem deste script: eles vão ao RD
  * pelo servidor (`lib/rd-marketing.ts`). O que ele acrescenta é a atribuição
- * de navegação do lado do RD. */
+ * de navegação do lado do RD — e a captura de formulário: ele lê os campos de
+ * todo `<form>` da página, inclusive os que o servidor não manda (o Banco de
+ * Talentos, D-67). Por isso o telefone tem que estar no formato do RD já no
+ * `<input>` (`NormalizadorDeTelefone`). */
 
 const BASE = 'https://d335luupugsy2.cloudfront.net/js/loader-scripts/'
 
