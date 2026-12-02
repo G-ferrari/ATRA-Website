@@ -3,6 +3,7 @@
 import { headers } from 'next/headers'
 
 import { ipDe } from '@/lib/ip'
+import { CAMPO_DA_VERIFICACAO, conferirHumano, ERRO_DA_VERIFICACAO } from '@/lib/verificacao-humana'
 import { enviarParaAtrair } from '@/lib/atrair'
 import { areaEmPortugues, perfilDoLinkedin, senioridadeEmPortugues } from '@/lib/banco-de-talentos'
 import { conferirCurriculo, MENSAGENS_DO_CURRICULO } from '@/lib/curriculo'
@@ -86,6 +87,12 @@ export async function enviarFormulario(dados: FormData): Promise<Resultado> {
 
   const cabecalhos = await headers()
   if (excedeuPorIp(ipDe(cabecalhos))) return { ok: true }
+
+  /* D-83: o Turnstile, depois das barreiras baratas e antes do banco. Inerte
+   * sem as duas chaves. Recusa com erro de verdade (ver `verificacao-humana.ts`). */
+  if (!(await conferirHumano(dados.get(CAMPO_DA_VERIFICACAO), ipDe(cabecalhos))).ok) {
+    return { ok: false, erro: ERRO_DA_VERIFICACAO.pt }
+  }
 
   /* O currículo é obrigatório no Banco de Talentos (26/11), junto com o
    * LinkedIn. Conferido **depois** do anti-spam: ler o arquivo de um robô

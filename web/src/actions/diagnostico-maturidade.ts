@@ -33,6 +33,7 @@ import type { Idioma } from '@/lib/diagnostico-maturidade/idioma'
 import { novoTokenDoResultado } from '@/lib/diagnostico-maturidade/link-do-resultado'
 import { enviarAviso } from '@/lib/email'
 import { ipDe } from '@/lib/ip'
+import { CAMPO_DA_VERIFICACAO, conferirHumano, ERRO_DA_VERIFICACAO } from '@/lib/verificacao-humana'
 import { isLocale } from '@/lib/locales'
 import { getPayload } from '@/lib/payload'
 import { MAX_POR_VALOR } from '@/lib/utm'
@@ -301,6 +302,11 @@ export async function enviarDiagnosticoDeMaturidade(
     return { ok: true, email }
   }
   if (excedeuPorIp(ipDe(await headers()))) return { ok: true, email }
+  /* D-83: o Turnstile, depois das barreiras baratas e antes do banco. Inerte
+   * sem as duas chaves. Recusa com erro de verdade (ver `verificacao-humana.ts`). */
+  if (!(await conferirHumano(dados.get(CAMPO_DA_VERIFICACAO), ipDe(await headers()))).ok) {
+    return recusa('falha', ERRO_DA_VERIFICACAO[idioma])
+  }
 
   /* As regulações do setor são as escolhidas no admin (07/10) — a mesma lista
    * que a tela mostrou em "Impactos avaliados" e em cada pergunta. Lida aqui, e

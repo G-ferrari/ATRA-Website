@@ -17725,7 +17725,7 @@ export interface SiteSetting {
   createdAt?: string | null;
 }
 /**
- * Google Tag Manager, Lusha and RD Station Marketing ids. Admins only. Nothing loads until the visitor accepts in the cookie notice.
+ * Google Tag Manager, Lusha and RD Station Marketing ids, and the Cloudflare Turnstile site key. Admins only. The first three only load once the visitor accepts in the cookie notice.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "tracking".
@@ -17744,6 +17744,10 @@ export interface Tracking {
    * Only the code between "loader-scripts/" and "-loader.js" in the script RD provides. Loads only for visitors who accept "marketing". Empty: RD does not track visits (form leads are still sent).
    */
   rdStationLoaderId?: string | null;
+  /**
+   * The "Site Key" of the widget created in the Cloudflare dashboard (Turnstile → Add widget), with www.atra.com.br in its domain list. Turns on the human check in every site form, together with the secret key on the server. Empty: forms keep only the previous barriers.
+   */
+  turnstileSiteKey?: string | null;
   updatedAt?: string | null;
   createdAt?: string | null;
 }
@@ -18087,6 +18091,7 @@ export interface TrackingSelect<T extends boolean = true> {
   gtmId?: T;
   lushaSiteId?: T;
   rdStationLoaderId?: T;
+  turnstileSiteKey?: T;
   updatedAt?: T;
   createdAt?: T;
   globalType?: T;

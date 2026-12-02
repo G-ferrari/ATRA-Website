@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { ehGtmId, ehLushaSiteId } from '@/lib/formatos-de-rastreamento'
+import { ehChaveDoTurnstile, ehGtmId, ehLushaSiteId } from '@/lib/formatos-de-rastreamento'
 
 import { toRastreamento } from './tracking'
 
@@ -43,17 +43,44 @@ describe('ehLushaSiteId', () => {
   })
 })
 
+/* D-83: a chave pública do Turnstile vai no HTML. A secreta, colada por
+ * engano no campo, vazaria para todo visitante — o formato tem que recusá-la. */
+describe('ehChaveDoTurnstile', () => {
+  it.each(['0x4AAAAAAABkMYinukE8nzY', '1x00000000000000000000AA', '3x00000000000000000000FF'])('aceita %s', (chave) => {
+    expect(ehChaveDoTurnstile(chave)).toBe(true)
+  })
+
+  it.each([
+    ['a chave secreta', '0x4AAAAAAABkMYinukE8nzYxxxxxxxxxxxxxxxxxxxxxx'],
+    ['a secreta de teste', '1x0000000000000000000000000000000AA'],
+    ['o snippet', '<div class="cf-turnstile" data-sitekey="0x4AAAAAAABkMYinukE8nzY">'],
+    ['sem prefixo', '4AAAAAAABkMYinukE8nzY'],
+  ])('recusa %s', (_, chave) => {
+    expect(ehChaveDoTurnstile(chave)).toBe(false)
+  })
+})
+
 describe('toRastreamento', () => {
+  it('leva a chave do Turnstile aparada, e recusa a secreta', () => {
+    expect(toRastreamento({ gtmId: null, turnstileSiteKey: ' 0x4AAAAAAABkMYinukE8nzY ' }).turnstileSiteKey).toBe(
+      '0x4AAAAAAABkMYinukE8nzY',
+    )
+    expect(
+      toRastreamento({ gtmId: null, turnstileSiteKey: '0x4AAAAAAABkMYinukE8nzYxxxxxxxxxxxxxxxxxxxxxx' }).turnstileSiteKey,
+    ).toBeNull()
+  })
+
   it('leva os ids do admin, aparados', () => {
     expect(toRastreamento({ gtmId: ' GTM-KR2VWNK ', lushaSiteId: `${LUSHA}\n`, rdStationLoaderId: ` ${RD}` })).toEqual({
       gtmId: 'GTM-KR2VWNK',
       lushaSiteId: LUSHA,
       rdStationLoaderId: RD,
+      turnstileSiteKey: null,
     })
   })
 
   it('global vazio é "não configurado", não string vazia', () => {
-    const vazio = { gtmId: null, lushaSiteId: null, rdStationLoaderId: null }
+    const vazio = { gtmId: null, lushaSiteId: null, rdStationLoaderId: null, turnstileSiteKey: null }
     expect(toRastreamento({ gtmId: null, lushaSiteId: null, rdStationLoaderId: null })).toEqual(vazio)
     expect(toRastreamento({ gtmId: '', lushaSiteId: '  ', rdStationLoaderId: '' })).toEqual(vazio)
   })
@@ -82,6 +109,7 @@ describe('toRastreamento', () => {
       gtmId: null,
       lushaSiteId: null,
       rdStationLoaderId: null,
+      turnstileSiteKey: null,
     })
     expect(toRastreamento({ gtmId: null }, { gtmId: 'gtm-errado' }).gtmId).toBeNull()
   })

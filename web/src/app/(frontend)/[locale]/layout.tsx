@@ -5,6 +5,7 @@ import { locale as getLocale } from 'next/root-params'
 import { notFound } from 'next/navigation'
 
 import { AvisoDeCookies } from '@/components/layout/aviso-de-cookies'
+import { ProvedorDaVerificacao } from '@/components/forms/verificacao-humana'
 import { Casca } from '@/components/layout/casca'
 import { Gtm } from '@/components/layout/gtm'
 import { Lusha } from '@/components/layout/lusha'
@@ -193,6 +194,9 @@ export default async function LocaleLayout({ children }: LayoutProps<'/[locale]'
             aceite visual sempre passou. O custo era outro — overlay sempre
             vermelho treina quem revisa a ignorar erro de verdade. Chave
             constante em posição fixa não muda reconciliação nenhuma. */}
+        {/* D-83: a chave do Turnstile chega aos formulários por contexto. O
+            provedor não desenha nada — o DOM é o mesmo de antes. */}
+        <ProvedorDaVerificacao chave={rastreamento.turnstileSiteKey}>
         <Casca
           cabecalho={
             <SiteHeader
@@ -208,6 +212,7 @@ export default async function LocaleLayout({ children }: LayoutProps<'/[locale]'
         >
           {children}
         </Casca>
+        </ProvedorDaVerificacao>
       </body>
     </HtmlComTema>
   )

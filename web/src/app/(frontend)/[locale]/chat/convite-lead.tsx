@@ -6,6 +6,7 @@ import { useActionState, useEffect, useRef, useState } from 'react'
 
 import { enviarLeadDoChat, type ResultadoLeadDoChat } from '@/actions/chat-lead'
 import { CAMPO_ISCA } from '@/lib/anti-spam'
+import { VerificacaoHumana } from '@/components/forms/verificacao-humana'
 import { contextoDoLead, type Mensagem } from '@/lib/chat'
 import { CHAVES_UTM, lerUtmGuardado, type ChaveUtm } from '@/lib/utm'
 import type { ConviteDeLead } from '@/types/content'
@@ -110,6 +111,8 @@ export function ConviteLead({
               <label htmlFor={`chat-${CAMPO_ISCA}`}>Não preencha este campo</label>
               <input id={`chat-${CAMPO_ISCA}`} name={CAMPO_ISCA} type="text" tabIndex={-1} autoComplete="off" />
             </div>
+            {/* D-83: invisível quase sempre; sem a chave do Turnstile no admin, nada. */}
+            <VerificacaoHumana />
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <input type="text" name="name" placeholder={t.nome} aria-label={t.nome} className={CAMPO} />

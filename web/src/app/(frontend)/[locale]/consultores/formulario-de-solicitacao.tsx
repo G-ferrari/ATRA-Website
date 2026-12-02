@@ -6,6 +6,7 @@ import { useEffect, useRef } from 'react'
 
 import type { CodigoDeErro, ResultadoSolicitacao } from '@/actions/consultores'
 import { CAMPO_ISCA } from '@/lib/anti-spam'
+import { VerificacaoHumana } from '@/components/forms/verificacao-humana'
 import type { Locale } from '@/lib/locales'
 import { PADRAO_EMAIL } from '@/lib/solicitacao-consultores'
 import { useRastrearEnvio } from '@/lib/use-rastrear-envio'
@@ -181,6 +182,8 @@ export function FormularioDeSolicitacao({
         <label htmlFor={`consultores-${CAMPO_ISCA}`}>Não preencha este campo</label>
         <input id={`consultores-${CAMPO_ISCA}`} name={CAMPO_ISCA} type="text" tabIndex={-1} autoComplete="off" />
       </div>
+      {/* D-83: invisível quase sempre; sem a chave do Turnstile no admin, nada. */}
+      <VerificacaoHumana />
 
       <input
         type="text"
