@@ -7,6 +7,7 @@ import { lerContato } from '@/lib/contato'
 import { destinoDoAviso } from '@/lib/destino-do-aviso'
 import { enviarAviso } from '@/lib/email'
 import { ipDe } from '@/lib/ip'
+import { CAMPO_DA_VERIFICACAO, conferirHumano, ERRO_DA_VERIFICACAO } from '@/lib/verificacao-humana'
 import { getPayload } from '@/lib/payload'
 
 /* MIG-102 — candidatura a uma vaga, com currículo.
@@ -49,6 +50,11 @@ export async function enviarCandidatura(dados: FormData): Promise<ResultadoCandi
   if (!veredito.ok) return { ok: true }
   const cabecalhos = await headers()
   if (excedeuPorIp(ipDe(cabecalhos))) return { ok: true }
+  /* D-83: o Turnstile, depois das barreiras baratas e antes do banco. Inerte
+   * sem as duas chaves. Recusa com erro de verdade (ver `verificacao-humana.ts`). */
+  if (!(await conferirHumano(dados.get(CAMPO_DA_VERIFICACAO), ipDe(cabecalhos))).ok) {
+    return { ok: false, erro: ERRO_DA_VERIFICACAO.pt }
+  }
 
   const arquivo = dados.get('cv')
   if (!(arquivo instanceof File) || arquivo.size === 0) {

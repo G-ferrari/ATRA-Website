@@ -347,6 +347,7 @@ A referência completa, comentada, está em [`web/.env.example`](web/.env.exampl
 | `S3_PRIVATE_BUCKET` | | Bucket dos currículos (padrão `atra-privado`) |
 | `GEMINI_API_KEY` | | ATRA AI. Sem ela o chat não responde |
 | `RDSTATION_MARKETING_API_KEY` | | Leads no RD. É a **Chave de API** da App Store do RD, não o token da API 1.x |
+| `TURNSTILE_SECRET_KEY` | | Verificação de humano nos formulários (D-83). A chave do site vai no admin, em Sistema → Rastreamento |
 | `ATRAIR_API_URL` · `ATRAIR_API_KEY` | | Vagas e currículos. A URL é só a reserva, porque o admin vence |
 | `SENTRY_DSN` · `NEXT_PUBLIC_SENTRY_DSN` | | Observabilidade |
 | `NEXT_PUBLIC_GTM_ID` | | ID público do container do GTM |

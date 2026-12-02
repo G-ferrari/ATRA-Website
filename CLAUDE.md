@@ -608,6 +608,15 @@ formulário com 16 px no celular. O **peso dos títulos** é do admin
 a classe vence — então **título grande não leva classe de peso** (venceria o
 admin), e título pequeno (até 16 px) leva a sua.
 
+**D-83 (02/12)**: verificação de humano (**Cloudflare Turnstile**) em todo
+formulário público, depois de uma rajada de pedidos em /consultores com
+e-mails em sequência. `<VerificacaoHumana />` dentro do `<form>` (a chave
+chega por contexto, do layout) e `conferirHumano` na action, depois do limite
+por IP. Dupla tranca: Site Key em Sistema → Rastreamento, `TURNSTILE_SECRET_KEY`
+no ambiente; faltando uma, inerte. ⚠️ O token passa de 1.000 caracteres: ler
+com `dados.get`, nunca com o `texto()` das actions, que corta em 200.
+Formulário novo leva os dois.
+
 A revisão crítica de 25/08 (MIG-140–147) fechou: IP confiável nos limites
 (`lib/ip.ts` — nunca ler `x-forwarded-for` primeiro), tetos do chat
 (`lib/chat.ts`), campos do formulário cortados, mídia sem SVG, cabeçalhos de

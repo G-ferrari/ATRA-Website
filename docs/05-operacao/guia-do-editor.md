@@ -601,6 +601,14 @@ O espanhol pede um idioma novo no site inteiro, e é outra tarefa.
   quem aceitar "marketing". Sem o texto do aviso preenchido, ninguém aceita.
   Se a Lusha estiver ligada, a descrição da categoria marketing (Configuração →
   Aviso de cookies) precisa dizer que ela identifica a empresa da visita.
+- **Verificação de humano (Cloudflare Turnstile)** — Sistema → Rastreamento,
+  campo "Chave do site do Cloudflare Turnstile" (papel de administrador). É a
+  *Site Key* do widget criado no painel do Cloudflare; a *Secret Key* fica no
+  servidor, e só com as duas os formulários passam a exigir a verificação
+  (D-83). Quase ninguém vê nada: a caixa "confirme que é humano" só aparece
+  quando o Cloudflare desconfia. Se, depois de ligar, todo envio responder
+  "atualize a página e tente de novo", a chave secreta do servidor está errada
+  — apagar a do site aqui desliga a verificação na hora, sem deploy.
 
 ## O que NÃO fazer
 

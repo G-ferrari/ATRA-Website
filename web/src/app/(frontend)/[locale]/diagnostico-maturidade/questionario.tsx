@@ -26,6 +26,7 @@ import {
 } from '@/actions/diagnostico-maturidade'
 import { StatusBadge } from '@/components/ui'
 import { CAMPO_ISCA } from '@/lib/anti-spam'
+import { VerificacaoHumana } from '@/components/forms/verificacao-humana'
 import { impactosDaPergunta, impactosNoPerfil, type OpcaoDoPerfil, type Setor } from '@/lib/diagnostico-maturidade'
 import {
   CAMPOS_VALIDADOS,
@@ -740,6 +741,8 @@ function TelaDoContato({
           <label htmlFor={`${idDoCampo}-${CAMPO_ISCA}`}>{t.contato.isca}</label>
           <input id={`${idDoCampo}-${CAMPO_ISCA}`} name={CAMPO_ISCA} type="text" tabIndex={-1} autoComplete="off" />
         </div>
+        {/* D-83: invisível quase sempre; sem a chave do Turnstile no admin, nada. */}
+        <VerificacaoHumana />
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <CampoDeTexto

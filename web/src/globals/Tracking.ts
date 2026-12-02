@@ -1,7 +1,7 @@
 import type { GlobalConfig } from 'payload'
 
 import { isAdmin, isPublic } from '@/access'
-import { ehGtmId, ehLushaSiteId, ehRdStationLoaderId } from '@/lib/formatos-de-rastreamento'
+import { ehChaveDoTurnstile, ehGtmId, ehLushaSiteId, ehRdStationLoaderId } from '@/lib/formatos-de-rastreamento'
 
 /* Os ids dos scripts de rastreamento (D-40): Google Tag Manager e Lusha — e,
  * desde a D-54, o script de monitoramento do RD Station Marketing.
@@ -28,8 +28,8 @@ export const Tracking: GlobalConfig = {
   admin: {
     group: { pt: 'Sistema', en: 'System' },
     description: {
-      pt: 'Ids do Google Tag Manager, da Lusha e do RD Station Marketing. Só administradores editam. Nada carrega sem o aceite do visitante no aviso de cookies.',
-      en: 'Google Tag Manager, Lusha and RD Station Marketing ids. Admins only. Nothing loads until the visitor accepts in the cookie notice.',
+      pt: 'Ids do Google Tag Manager, da Lusha e do RD Station Marketing, e a chave do site do Cloudflare Turnstile. Só administradores editam. Os três primeiros só carregam com o aceite do visitante no aviso de cookies.',
+      en: 'Google Tag Manager, Lusha and RD Station Marketing ids, and the Cloudflare Turnstile site key. Admins only. The first three only load once the visitor accepts in the cookie notice.',
     },
   },
   access: { read: isPublic, update: isAdmin },
@@ -84,6 +84,31 @@ export const Tracking: GlobalConfig = {
         !valor ||
         ehRdStationLoaderId(valor) ||
         'Cole só o código do script (8-4-4-4-12 caracteres), não a tag <script> inteira.',
+    },
+    {
+      /* D-83 — a verificação de humano dos formulários (Cloudflare Turnstile).
+       * É a chave **pública** do widget, que vai no HTML de toda página com
+       * formulário; a secreta é credencial e mora no ambiente
+       * (`TURNSTILE_SECRET_KEY`). As duas são a dupla tranca: só com as duas o
+       * servidor exige a verificação. Preencher aqui sem a secreta desenha o
+       * widget e não barra nada.
+       *
+       * ⚠️ Fora do aviso de cookies, de propósito: é segurança, não
+       * rastreamento, e o Turnstile não grava cookie. Esperar aceite deixaria
+       * o formulário aberto a robô para quem não clicasse no banner. */
+      name: 'turnstileSiteKey',
+      type: 'text',
+      label: { pt: 'Chave do site do Cloudflare Turnstile', en: 'Cloudflare Turnstile site key' },
+      admin: {
+        placeholder: '0x4AAAAAAA…',
+        description: {
+          pt: 'A "Site Key" do widget criado no painel do Cloudflare (Turnstile → Add widget), com www.atra.com.br na lista de domínios. Liga a verificação de humano em todos os formulários do site, junto com a chave secreta no servidor. Vazio: os formulários ficam só com as barreiras de antes.',
+          en: 'The "Site Key" of the widget created in the Cloudflare dashboard (Turnstile → Add widget), with www.atra.com.br in its domain list. Turns on the human check in every site form, together with the secret key on the server. Empty: forms keep only the previous barriers.',
+        },
+      },
+      hooks: { beforeValidate: [aparar] },
+      validate: (valor: string | null | undefined) =>
+        !valor || ehChaveDoTurnstile(valor) || 'Cole só a "Site Key" do widget (começa com 0x), não a chave secreta.',
     },
   ],
 }

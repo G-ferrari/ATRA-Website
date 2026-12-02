@@ -4,6 +4,7 @@ import { useActionState, useEffect, useRef } from 'react'
 
 import { enviarCandidatura, type ResultadoCandidatura } from '@/actions/candidatura'
 import { CAMPO_ISCA } from '@/lib/anti-spam'
+import { VerificacaoHumana } from '@/components/forms/verificacao-humana'
 import { useRastrearEnvio } from '@/lib/use-rastrear-envio'
 
 /* MIG-102 — o formulário de candidatura, ilha cliente da página da vaga.
@@ -58,6 +59,8 @@ export function Candidatura({
       <input ref={carimbo} type="hidden" name="carimbo" defaultValue="0" />
       {/* A isca do anti-spam: invisível para gente, irresistível para robô. */}
       <input type="text" name={CAMPO_ISCA} tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px] h-0 w-0 opacity-0" />
+      {/* D-83: invisível quase sempre; sem a chave do Turnstile no admin, nada. */}
+      <VerificacaoHumana />
 
       <input name="name" required placeholder="Seu nome" aria-label="Nome" className={CAMPO} />
       <input name="email" type="email" required placeholder="Seu e-mail" aria-label="E-mail" className={CAMPO} />

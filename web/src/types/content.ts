@@ -956,6 +956,8 @@ export type Rastreamento = {
   lushaSiteId: string | null
   /** Script de monitoramento do RD Station Marketing (D-54) — categoria marketing. */
   rdStationLoaderId: string | null
+  /** Chave pública do Cloudflare Turnstile (D-83) — segurança, fora do aviso de cookies. */
+  turnstileSiteKey: string | null
 }
 
 /** As chaves da integração com o ATRAIR (D-41), do global `integrations`.

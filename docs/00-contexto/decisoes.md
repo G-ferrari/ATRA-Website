@@ -2961,3 +2961,42 @@ prévias, que a Karen aprovou em 06/11 ("Pode seguir!").
 **Consequências.** Com arquivos de produção, os logos ficam parelhos; os que
 ainda destoam são de arquivo: HDI marcado para ampliar sem precisar, B3, Icatu
 e Nice com margem em volta. Conserto no admin, não no código.
+
+## D-83 — Verificação de humano (Cloudflare Turnstile) em todos os formulários
+
+**Contexto.** Em 02/12, por volta das 06:40, chegaram ao RD Station vários
+pedidos seguidos do formulário de /consultores, com e-mails em sequência
+(`aliceagito00@gmail.com`, `01`, `06`…), em cerca de um minuto. A Taciane
+(marketing) levantou no grupo; o Lyncon lembrou que o WordPress tinha a
+validação do Cloudflare. As três barreiras de MIG-101 (isca, tempo mínimo de
+3 s e 5 envios por IP por hora) pegam o robô genérico; um robô que dirige
+navegador de verdade, espera e troca de IP passa pelas três. O site novo não
+está atrás do Cloudflare (o DNS aponta direto para a VM).
+
+**Decisão.**
+
+- Quarta barreira, o **Turnstile** do Cloudflare, em todo formulário público:
+  contato, Banco de Talentos, consultores, diagnóstico de maturidade,
+  candidatura, download de material, newsletter, convite do chat e os
+  formulários montados no admin. Modo `interaction-only`: o visitante quase
+  nunca vê nada; a caixa só aparece quando o Cloudflare desconfia. Não é o
+  quebra-cabeça que a nota de `anti-spam.ts` recusa.
+- **Dupla tranca**, como o RD e o ATRAIR: a *Site Key* (pública) no admin, em
+  Sistema → Rastreamento (`tracking.turnstileSiteKey`), e a *Secret Key* no
+  ambiente (`TURNSTILE_SECRET_KEY`). Só com as duas o servidor exige o token;
+  faltando uma, nada muda.
+- Recusa do Cloudflare (ou envio sem token) responde **erro de verdade**, com
+  "atualize a página e tente de novo", e não o sucesso falso das outras
+  barreiras: o widget está na página, não há critério a esconder, e quem cai
+  ali é muitas vezes gente (aba velha, bloqueador). Cloudflare fora do ar
+  **deixa passar** e registra no log.
+- Fora do aviso de cookies: é segurança, não rastreamento, e o Turnstile não
+  grava cookie.
+
+**Consequências.** Ligar exige criar o widget no painel do Cloudflare (conta
+gratuita; domínios `www.atra.com.br` e `atra.com.br`), colar a Site Key no
+admin e pôr a Secret Key no `.env.prod` da VM — quem tem SSH. Com a secreta
+errada no servidor, **todo** envio cai em "atualize a página"; o log mostra
+`invalid-input-secret`. Robô que já chegou ao RD não é apagado por isto: a
+limpeza dos leads de 02/12 é na RD.
+
