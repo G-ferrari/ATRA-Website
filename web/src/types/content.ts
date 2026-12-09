@@ -977,11 +977,22 @@ export type IntegracaoAtrair = {
   vagas: boolean
   /** O currículo do Banco de Talentos é criado no ATRAIR. */
   bancoDeTalentos: boolean
+  /** D-84: o ATRAIR já tem a rota que aceita a candidatura completa (item A1
+   *  de lá). Desligado, as candidaturas esperam no admin. */
+  formularioCompleto: boolean
 }
 
 /** Os formulários que vão ao RD (D-54). O Trabalhe Conosco foi da D-62 à D-67
- *  (15 a 22/10) e saiu. */
-export type FormularioDoRd = 'contato' | 'chat' | 'newsletter' | 'download' | 'consultores' | 'diagnostico'
+ *  (15 a 22/10), saiu, e voltou na D-84 (09/12) só com o contato. */
+export type FormularioDoRd =
+  | 'contato'
+  | 'chat'
+  | 'newsletter'
+  | 'download'
+  | 'consultores'
+  | 'diagnostico'
+  /** D-84 (09/12): voltou, só com o contato do candidato. */
+  | 'talentos'
 
 /** As chaves da integração com o RD Station Marketing (D-54), do global
  * `integrations`. Quem lê é o hook de `form-submissions`.

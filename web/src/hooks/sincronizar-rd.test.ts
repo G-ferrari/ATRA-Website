@@ -98,16 +98,22 @@ describe('sincronizarComRd', () => {
   })
 
   /* D-67: nem com a cópia do aviso que, da D-62 à D-67, o liberava. */
-  it('banco de talentos não vai ao RD, nem com o aviso registrado (D-67)', async () => {
-    const { resultado, updateOne } = chamar({
+  /* D-84 (09/12): o Banco de Talentos voltou ao RD, só com o contato. O
+     cadastro carrega CPF e RG, e o corpo que sai do gancho não. */
+  it('banco de talentos vai ao RD com o contato, e CPF e RG não saem do cadastro', async () => {
+    const { resultado } = chamar({
       id: 8,
       kind: 'talent-pool',
       email: 'c@x.com',
-      talent: { privacyNotice: 'Seu cadastro também vai ao RD Station.' },
+      name: 'C',
+      talent: { linkedin: 'https://linkedin.com/in/c', cpf: '123.456.789-09', rg: '12.345.678-9' },
     })
     await resultado
-    expect(fetch).not.toHaveBeenCalled()
-    expect(updateOne).not.toHaveBeenCalled()
+    expect(fetch).toHaveBeenCalledTimes(1)
+    const corpo = String((vi.mocked(fetch).mock.calls[0][1] as RequestInit).body)
+    expect(corpo).toContain('"linkedin":"https://linkedin.com/in/c"')
+    expect(corpo).not.toContain('123.456.789-09')
+    expect(corpo).not.toContain('12.345.678-9')
   })
 
   /* Task 050: o formulário do admin vai com o identificador e as tags do

@@ -38,6 +38,9 @@ export function toIntegracaoAtrair(
      * quem só fez o deploy — a D-41 não muda o que está no ar. */
     vagas: doc.atrair?.jobsFeed ?? true,
     bancoDeTalentos: doc.atrair?.talentPool ?? true,
+    /* `?? false`, ao contrário dos dois de cima: ligar sem o ATRAIR pronto
+       entregaria a candidatura pela metade (D-84). */
+    formularioCompleto: doc.atrair?.talentPoolFull ?? false,
   }
 }
 
@@ -88,6 +91,7 @@ export function toIntegracaoRd(doc: Pick<Integration, 'rdStationMarketing'>): In
       download: identificador(c?.materialDownload, CONVERSOES_PADRAO.materialDownload),
       consultores: identificador(c?.consultantRequest, CONVERSOES_PADRAO.consultantRequest),
       diagnostico: identificador(c?.dataMaturityDiagnostic, CONVERSOES_PADRAO.dataMaturityDiagnostic),
+      talentos: identificador(c?.talentPool, CONVERSOES_PADRAO.talentPool),
     },
     tags: {
       contato: tags(tg?.contact, TAGS_PADRAO.contact),
@@ -96,6 +100,7 @@ export function toIntegracaoRd(doc: Pick<Integration, 'rdStationMarketing'>): In
       download: tags(tg?.materialDownload, TAGS_PADRAO.materialDownload),
       consultores: tags(tg?.consultantRequest, TAGS_PADRAO.consultantRequest),
       diagnostico: tags(tg?.dataMaturityDiagnostic, TAGS_PADRAO.dataMaturityDiagnostic),
+      talentos: tags(tg?.talentPool, TAGS_PADRAO.talentPool),
     },
   }
 }

@@ -1,6 +1,7 @@
 import type { CollectionConfig } from 'payload'
 
 import { isAdmin, isEditorOrAdmin } from '@/access'
+import { entregarAoAtrairNaEdicao } from '@/hooks/entregar-ao-atrair'
 import { sincronizarComRd } from '@/hooks/sincronizar-rd'
 
 /* Envios de formulário (MIG-100).
@@ -66,7 +67,7 @@ export const FormSubmissions: CollectionConfig = {
   },
   /* ⚠️ Fora do `comRevalidacao` central (lead não desenha página), então o
    * hook entra aqui mesmo — MIG-148. */
-  hooks: { afterChange: [sincronizarComRd] },
+  hooks: { afterChange: [sincronizarComRd, entregarAoAtrairNaEdicao] },
   defaultSort: '-createdAt',
   fields: [
     {
@@ -220,6 +221,80 @@ export const FormSubmissions: CollectionConfig = {
           type: 'textarea',
           label: { pt: 'Aviso exibido no cadastro', en: 'Notice shown at sign-up' },
         },
+        /* D-84 (09/12) — o Banco de Talentos completo: os dados que o ATRAIR
+         * pede nas vagas (item 403 de lá), para o cadastro chegar ao RH pronto.
+         * ⚠️ Dado pessoal de RH: CPF, RG, nascimento, estado civil e endereço
+         * **nunca** vão ao RD (`lib/rd-marketing.ts` manda só o contato), ao
+         * e-mail de aviso nem ao log. Vazios nos cadastros de antes de 09/12.
+         * Expedição do RG e filiação ficam de fora de propósito: só as vagas
+         * específicas do ATRAIR pedem. */
+        /* A mensagem livre do candidato (passo 4), separada da `message` do
+         * cadastro — aquela junta LinkedIn, área e senioridade para o aviso
+         * por e-mail, e o ATRAIR quer só o que a pessoa escreveu. */
+        { name: 'message', type: 'textarea', label: { pt: 'Mensagem do candidato', en: 'Candidate message' } },
+        { name: 'cpf', type: 'text', label: { pt: 'CPF', en: 'CPF (Brazilian tax id)' } },
+        { name: 'rg', type: 'text', label: { pt: 'RG', en: 'RG (Brazilian id card)' } },
+        { name: 'birthDate', type: 'text', label: { pt: 'Data de nascimento', en: 'Date of birth' } },
+        { name: 'maritalStatus', type: 'text', label: { pt: 'Estado civil', en: 'Marital status' } },
+        {
+          /* `group` dentro do `talent`: no Postgres vira `talent_address_cep`…
+           * na mesma tabela, sem tabela nova. Data como texto `AAAA-MM-DD` e não
+           * `date`: é o formato do contrato com o ATRAIR, e um `date` ganharia
+           * fuso e hora no caminho. */
+          name: 'address',
+          type: 'group',
+          label: { pt: 'Endereço', en: 'Address' },
+          fields: [
+            { name: 'cep', type: 'text', label: { pt: 'CEP', en: 'Postal code (CEP)' } },
+            { name: 'street', type: 'text', label: { pt: 'Logradouro', en: 'Street' } },
+            { name: 'number', type: 'text', label: { pt: 'Número', en: 'Number' } },
+            { name: 'complement', type: 'text', label: { pt: 'Complemento', en: 'Complement' } },
+            { name: 'district', type: 'text', label: { pt: 'Bairro', en: 'District' } },
+            { name: 'city', type: 'text', label: { pt: 'Cidade', en: 'City' } },
+            { name: 'state', type: 'text', label: { pt: 'UF', en: 'State' } },
+          ],
+        },
+        {
+          /* Quando a pessoa marcou o aceite do formulário (passo 4). Vai ao
+           * ATRAIR como `consentimento.aceitoEm` (A7 de lá): a base legal
+           * registrada dos dois lados. */
+          name: 'consentAt',
+          type: 'date',
+          label: { pt: 'Aceite do aviso em', en: 'Notice accepted at' },
+        },
+      ],
+    },
+    {
+      /* D-84 — o espelho da entrega ao ATRAIR, como o grupo `rd` abaixo faz
+       * com o RD. O site grava primeiro e entrega depois
+       * (`lib/entrega-ao-atrair.ts`): na hora do envio, de novo sozinho a cada
+       * 10 minutos enquanto a falha for passageira (`lib/agendar-entregas.ts`),
+       * e a cada edição do cadastro no admin.
+       *
+       * ⚠️ `syncedAt` vazio é o sinal, como no RD. `nextAttemptAt` vazio com
+       * `error` preenchido quer dizer "não adianta repetir sozinho": o ATRAIR
+       * recusou um campo (400) ou a chave (401/503). Corrigido o motivo, editar
+       * o cadastro tenta de novo. */
+      name: 'atrair',
+      type: 'group',
+      label: { pt: 'ATRAIR (recrutamento)', en: 'ATRAIR (recruiting)' },
+      admin: { readOnly: true, condition: soBancoDeTalentos },
+      fields: [
+        { name: 'applicantId', type: 'text', label: { pt: 'Id no ATRAIR', en: 'ATRAIR id' } },
+        {
+          name: 'syncedAt',
+          type: 'date',
+          label: { pt: 'Entregue em', en: 'Delivered at' },
+          admin: {
+            description: {
+              pt: 'Vazio: a candidatura ainda não chegou ao ATRAIR. Falha passageira tenta de novo sozinha; recusa do ATRAIR espera alguém editar este envio (por exemplo, marcar como lido).',
+              en: 'Empty: the application has not reached ATRAIR yet. Temporary failures retry on their own; an ATRAIR rejection waits for someone to edit this submission (e.g. mark it read).',
+            },
+          },
+        },
+        { name: 'error', type: 'textarea', label: { pt: 'Última falha', en: 'Last error' } },
+        { name: 'attempts', type: 'number', label: { pt: 'Tentativas', en: 'Attempts' } },
+        { name: 'nextAttemptAt', type: 'date', label: { pt: 'Próxima tentativa', en: 'Next attempt' } },
       ],
     },
     {

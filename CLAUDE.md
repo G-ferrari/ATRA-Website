@@ -617,6 +617,20 @@ no ambiente; faltando uma, inerte. ⚠️ O token passa de 1.000 caracteres: ler
 com `dados.get`, nunca com o `texto()` das actions, que corta em 200.
 Formulário novo leva os dois.
 
+**D-84 (09/12)**: o **Banco de Talentos completo**, em 4 passos atrás do
+convite "Não achou sua vaga?" (`components/forms/banco-de-talentos-em-passos.tsx`).
+O site grava e depois entrega cada destino por si: o **RD** volta a receber o
+kind `talent-pool`, **só com o contato** (revê a D-67), e o **ATRAIR** recebe
+tudo, currículo incluso (`lib/entrega-ao-atrair.ts`, grupo `atrair` do
+cadastro). Falha passageira tenta de novo sozinha pela varredura de 10 em 10
+minutos (`lib/agendar-entregas.ts`, ligada no `instrumentation.ts`). ⚠️ A
+entrega ao ATRAIR só sai com "O ATRAIR já recebe a candidatura completa"
+ligado em Sistema → Integrações: antes do item A1 de lá, ele responde 201 e
+descarta currículo e documentos. ⚠️ O formulário envia por `onSubmit` +
+`startTransition`, não pelo `action`: o React 19 limpa o `<form>` depois de
+toda action, e uma recusa apagaria os 4 passos e o arquivo. CPF, RG e
+endereço nunca vão ao RD, ao e-mail de aviso nem ao log.
+
 A revisão crítica de 25/08 (MIG-140–147) fechou: IP confiável nos limites
 (`lib/ip.ts` — nunca ler `x-forwarded-for` primeiro), tetos do chat
 (`lib/chat.ts`), campos do formulário cortados, mídia sem SVG, cabeçalhos de

@@ -4,10 +4,10 @@ import { headers } from 'next/headers'
 
 import { ipDe } from '@/lib/ip'
 import { CAMPO_DA_VERIFICACAO, conferirHumano, ERRO_DA_VERIFICACAO } from '@/lib/verificacao-humana'
-import { enviarParaAtrair } from '@/lib/atrair'
 import { areaEmPortugues, perfilDoLinkedin, senioridadeEmPortugues } from '@/lib/banco-de-talentos'
 import { conferirCurriculo, MENSAGENS_DO_CURRICULO } from '@/lib/curriculo'
-import { lerIntegracaoAtrair } from '@/lib/integracoes'
+import { lerDadosDoTalento, type DadosDoTalento } from '@/lib/talento-completo'
+import { entregarCadastroAoAtrair } from '@/lib/entrega-ao-atrair'
 import { conferir, excedeuPorIp, CAMPO_ISCA } from '@/lib/anti-spam'
 import { lerContato } from '@/lib/contato'
 import { destinoDoAviso } from '@/lib/destino-do-aviso'
@@ -76,6 +76,17 @@ export async function enviarFormulario(dados: FormData): Promise<Resultado> {
     return { ok: false, erro: 'Informe o link do seu perfil no LinkedIn (linkedin.com/in/seu-perfil).' }
   }
 
+  /* D-84 (09/12): o Banco de Talentos completo — telefone, CPF, RG,
+   * nascimento, estado civil, endereço com CEP e o aceite. O formulário confere
+   * passo a passo no navegador; aqui é a regra que vale, a mesma do ATRAIR
+   * (`lib/talento-completo.ts`). */
+  let talento: DadosDoTalento | undefined
+  if (kind === 'talent-pool') {
+    const lido = lerDadosDoTalento(dados)
+    if (!lido.ok) return { ok: false, erro: lido.erro }
+    talento = lido.dados
+  }
+
   const veredito = conferir({ isca: texto(dados, CAMPO_ISCA), carimbo: texto(dados, 'carimbo') })
   if (!veredito.ok) {
     /* ⚠️ Responde **sucesso** ao robô, de propósito. Dizer "você foi barrado"
@@ -114,6 +125,10 @@ export async function enviarFormulario(dados: FormData): Promise<Resultado> {
           `LinkedIn: ${linkedin}`,
           texto(dados, 'area') && `Área: ${texto(dados, 'area')}`,
           texto(dados, 'senioridade') && `Senioridade: ${texto(dados, 'senioridade')}`,
+          /* ⚠️ Só cidade e UF do endereço, e nada de CPF ou RG: esta mensagem
+             vai no e-mail de aviso ao RH. O resto mora nos campos do cadastro. */
+          talento && `Cidade: ${talento.endereco.cidade}/${talento.endereco.uf}`,
+          talento?.mensagem && `\nMensagem do candidato:\n${talento.mensagem}`,
         ]
           .filter(Boolean)
           .join('\n')
@@ -122,6 +137,8 @@ export async function enviarFormulario(dados: FormData): Promise<Resultado> {
   /* O id do que foi gravado: é por ele que o `notified` volta ao documento
      certo, e por ele que se relê o resultado do RD (task 045). */
   let id: number | string
+  let cadastro: unknown
+  let curriculoGravado: { nome: string; mimetype: string; conteudo: Buffer } | null = null
   try {
     /* O arquivo vai para `private-files` (bucket privado, lido só pelo RH no
      * admin, apagado em 6 meses por `lib/retencao-de-candidaturas.ts`), e o
@@ -142,7 +159,8 @@ export async function enviarFormulario(dados: FormData): Promise<Resultado> {
         kind,
         email,
         name: texto(dados, 'name') || undefined,
-        phone: texto(dados, 'phone') || undefined,
+        /* No Banco de Talentos, já no formato do RD e do ATRAIR. */
+        phone: talento?.telefone ?? (texto(dados, 'phone') || undefined),
         company: texto(dados, 'company') || undefined,
         message: (kind === 'talent-pool' ? extrasDeTalento : texto(dados, 'message', MAX_MENSAGEM)) || undefined,
         /* Os mesmos extras, cada um no seu campo (D-62), para o admin filtrar
@@ -160,6 +178,21 @@ export async function enviarFormulario(dados: FormData): Promise<Resultado> {
                 area: areaEmPortugues(texto(dados, 'area')),
                 seniority: senioridadeEmPortugues(texto(dados, 'senioridade')),
                 privacyNotice: (await lerContato()).avisoDoBancoDeTalentos ?? undefined,
+                message: talento?.mensagem || undefined,
+                cpf: talento?.cpf,
+                rg: talento?.rg,
+                birthDate: talento?.nascimento,
+                maritalStatus: talento?.estadoCivil,
+                address: talento && {
+                  cep: talento.endereco.cep,
+                  street: talento.endereco.logradouro,
+                  number: talento.endereco.numero,
+                  complement: talento.endereco.complemento || undefined,
+                  district: talento.endereco.bairro,
+                  city: talento.endereco.cidade,
+                  state: talento.endereco.uf,
+                },
+                consentAt: new Date().toISOString(),
               },
             }
           : {}),
@@ -186,36 +219,28 @@ export async function enviarFormulario(dados: FormData): Promise<Resultado> {
       },
     })
     id = gravado.id
+    cadastro = gravado
+    curriculoGravado = curriculo?.ok ? { nome: curriculo.nome, mimetype: curriculo.mimetype, conteudo: curriculo.conteudo } : null
   } catch (e) {
     console.error('[formulario] não gravou:', semDadoPessoal(e))
     return { ok: false, erro: ERRO_GENERICO }
   }
 
-  /* MIG-102: currículo segue para o ATRAIR (sistema de R&S) — melhor esforço,
-   * como a sincronização com o RD: `false` não muda o `Resultado`, porque a
-   * candidatura já está gravada acima e visível no admin.
+  /* D-84: a candidatura segue para o ATRAIR **depois** de gravada, e o
+   * resultado fica no próprio cadastro (grupo `atrair`): entregue, esperando
+   * a integração ser ligada, ou com a falha e a próxima tentativa marcadas — a
+   * varredura de `lib/agendar-entregas.ts` continua de onde isto parou. O RD
+   * já foi, pelo gancho do `create`, só com o contato. Um não espera o outro.
    *
-   * ⚠️ Quem manda é a chave `talentPool` do global `integrations` (D-41), lida
-   * aqui e passada adiante: a action é o limite onde o dado é resolvido, não o
-   * `lib/atrair.ts` (regra 4 — nem action nem componente deixam a decisão para
-   * a camada de baixo). Desligada, `enviarParaAtrair` devolve `false` sem
-   * chamar ninguém, e a inscrição fica só no admin.
-   *
-   * ⚠️ Num `try` próprio: `lerIntegracaoAtrair` consulta o banco e pode lançar.
-   * O lead já está gravado, e o aviso ao RH abaixo ainda tem que sair. */
+   * ⚠️ Num `try` próprio, e `entregarCadastroAoAtrair` nem lança: o lead já
+   * está gravado, e o aviso ao RH abaixo ainda tem que sair. */
   if (kind === 'talent-pool') {
     try {
-      await enviarParaAtrair({
-        name: texto(dados, 'name'),
-        email,
-        phone: texto(dados, 'phone') || undefined,
-        linkedinUrl: linkedin,
-        area: texto(dados, 'area') || undefined,
-        senioridade: texto(dados, 'senioridade') || undefined,
-        source: texto(dados, 'source') || undefined,
-      }, await lerIntegracaoAtrair())
+      await entregarCadastroAoAtrair(payload, cadastro as Parameters<typeof entregarCadastroAoAtrair>[1], {
+        cv: curriculoGravado,
+      })
     } catch (e) {
-      console.error(`[formulario] lead ${id} gravado, mas não foi ao ATRAIR:`, semDadoPessoal(e))
+      console.error(`[formulario] lead ${id} gravado, mas a entrega ao ATRAIR falhou:`, semDadoPessoal(e))
     }
   }
 
@@ -234,7 +259,10 @@ export async function enviarFormulario(dados: FormData): Promise<Resultado> {
    * `chat-lead.ts` já evitam. */
   let enviou: boolean
   try {
-    if (await rdJaAvisou(payload, id)) {
+    /* D-84: no Banco de Talentos o aviso ao RH sai **sempre** do site. Lá o
+       RD fala com o candidato (as automações de e-mail), não com o RH — a
+       regra da task 045 é dos leads comerciais. */
+    if (kind !== 'talent-pool' && (await rdJaAvisou(payload, id))) {
       /* Task 045 (decidido em 15/10): o RD aceitou o lead, e quem avisa o time é
          a automação dele — como no site atual. Mandar o aviso do site também
          daria dois e-mails por lead. `notified` fica falso: ele diz "o site
@@ -267,7 +295,9 @@ export async function enviarFormulario(dados: FormData): Promise<Resultado> {
         collection: 'form-submissions',
         id,
         data: { notified: true },
-        context: { skipRdSync: true },
+        /* `skipAtrairSync`: marcar o aviso não é "alguém editou" — a entrega
+           ao ATRAIR já foi tentada acima. */
+        context: { skipRdSync: true, skipAtrairSync: true },
       })
     } catch (e) {
       console.error('[formulario] não marcou o aviso como enviado:', semDadoPessoal(e))

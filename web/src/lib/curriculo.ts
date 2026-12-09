@@ -13,8 +13,8 @@
  * (os primeiros bytes) são conferidos de novo na action. É a assinatura que
  * barra o `.exe` renomeado para `.pdf` — o RH vai abrir esses arquivos.
  *
- * Word entra (o candidato manda o que tem), mas só pela assinatura de Word: o
- * `.doc` antigo é um contêiner OLE (`D0 CF 11 E0`), o `.docx` é um zip (`PK`).
+ * Word entra (o candidato manda o que tem), mas só o `.docx`, pela assinatura
+ * de zip (`PK`). O `.doc` antigo saiu em 09/12 (D-84, ver a lista abaixo), e
  * `.docm` (com macro) fica de fora pela extensão. */
 
 /** 5 MB cobre qualquer currículo real; o teto existe porque upload sem teto é
@@ -32,17 +32,19 @@ const FORMATOS: Formato[] = [
     mimetype: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     assinatura: [0x50, 0x4b, 0x03, 0x04], // PK\3\4
   },
-  { extensao: '.doc', mimetype: 'application/msword', assinatura: [0xd0, 0xcf, 0x11, 0xe0] },
+  /* `.doc` (Word 97-2003) saiu em 09/12 (D-84): o ATRAIR lê o texto do
+     currículo com o `mammoth`, que só entende `.docx`, e recusaria o arquivo
+     — a candidatura ficaria presa no admin com um 400. */
 ]
 
 /** Para o `accept` do `<input type="file">`: extensões e tipos, porque cada
  *  sistema operacional filtra o seletor por um dos dois. */
 export const ACCEPT_CURRICULO = [...FORMATOS.map((f) => f.extensao), ...FORMATOS.map((f) => f.mimetype)].join(',')
 
-/** Os tipos que a collection `private-files` aceita para currículo. O
- *  `application/x-cfb` é como a detecção de tipo do Payload (`file-type`) chama
- *  o `.doc`: sem ele o Payload recusaria um Word legítimo. */
-export const MIMETYPES_DE_CURRICULO = [...FORMATOS.map((f) => f.mimetype), 'application/x-cfb']
+/** Os tipos que a collection `private-files` aceita para currículo. Sem o
+ *  `application/x-cfb` (como o Payload chama o `.doc`) desde que o `.doc` saiu
+ *  (D-84). Os `.doc` já gravados continuam lá: a lista vale para upload novo. */
+export const MIMETYPES_DE_CURRICULO = FORMATOS.map((f) => f.mimetype)
 
 export type MotivoDoCurriculo = 'ausente' | 'formato' | 'grande'
 
@@ -101,17 +103,17 @@ export async function conferirCurriculo(valor: FormDataEntryValue | null): Promi
 export const MENSAGENS_DO_CURRICULO = {
   pt: {
     ausente: 'Anexe seu currículo para enviar a candidatura.',
-    formato: 'O currículo precisa ser um PDF ou um documento do Word (.doc ou .docx).',
+    formato: 'O currículo precisa ser um PDF ou um documento do Word (.docx).',
     grande: 'O arquivo passa de 5 MB. Exporte uma versão mais leve.',
   },
   en: {
     ausente: 'Attach your résumé to send the application.',
-    formato: 'The résumé must be a PDF or a Word document (.doc or .docx).',
+    formato: 'The résumé must be a PDF or a Word document (.docx).',
     grande: 'The file is larger than 5 MB. Please export a lighter version.',
   },
   es: {
     ausente: 'Adjunte su currículum para enviar la postulación.',
-    formato: 'El currículum debe ser un PDF o un documento de Word (.doc o .docx).',
+    formato: 'El currículum debe ser un PDF o un documento de Word (.docx).',
     grande: 'El archivo supera los 5 MB. Exporte una versión más liviana.',
   },
 } as const

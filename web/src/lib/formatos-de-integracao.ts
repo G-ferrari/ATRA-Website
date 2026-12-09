@@ -129,8 +129,11 @@ export const CONVERSOES_PADRAO = {
   materialDownload: 'site-download-material',
   consultantRequest: 'site-solicitacao-consultores',
   dataMaturityDiagnostic: 'site-diagnostico-maturidade',
-  /* O Trabalhe Conosco (`talentPool`) foi ao RD da D-62 à D-67 (15 a 22/10)
-   * e saiu: cada inscrição gastava um lead do plano. */
+  /* O Trabalhe Conosco foi ao RD da D-62 à D-67 (15 a 22/10), saiu (cada
+   * inscrição gastava um lead do plano) e voltou na D-84 (09/12), só com o
+   * contato. O nome é o mesmo da primeira vez, para as automações que o
+   * marketing já tenha montado com ele. */
+  talentPool: 'site-trabalhe-conosco',
 } as const
 
 /**
@@ -154,4 +157,5 @@ export const TAGS_PADRAO: Record<keyof typeof CONVERSOES_PADRAO, readonly string
   materialDownload: [],
   consultantRequest: [],
   dataMaturityDiagnostic: [],
+  talentPool: [],
 }

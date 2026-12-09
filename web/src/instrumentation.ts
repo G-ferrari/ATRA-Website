@@ -16,6 +16,10 @@ export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs' && process.env.NEXT_PHASE !== 'phase-production-build') {
     const { agendarLimpezaDeCandidaturas } = await import('./lib/agendar-retencao')
     agendarLimpezaDeCandidaturas()
+    /* D-84: a nova tentativa das entregas do Banco de Talentos ao ATRAIR e ao
+       RD (`lib/agendar-entregas.ts`). Mesma guarda: nunca no build. */
+    const { agendarEntregasPendentes } = await import('./lib/agendar-entregas')
+    agendarEntregasPendentes()
   }
 }
 

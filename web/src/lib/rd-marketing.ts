@@ -97,6 +97,8 @@ export type LeadParaRd = {
     term?: string | null
     content?: string | null
   } | null
+  /** Só o kind `talent-pool`. Do grupo, o RD lê **só** o LinkedIn (D-84). */
+  talent?: { linkedin?: string | null } | null
   rd?: {
     eventUuid?: string | null
     syncedAt?: string | null
@@ -111,12 +113,13 @@ export type ResultadoDaConversao = { ok: true; eventUuid: string } | { ok: false
  * ⚠️ `job-application` **nunca**: é a candidatura com currículo, e currículo
  * dentro de base de marketing seria desvio de finalidade (LGPD) — D-29, mantido.
  *
- * ⚠️ `talent-pool` **também não**, desde a D-67 (22/10). Ele foi da D-62 à D-67
- * (15 a 22/10), para o RD agradecer o candidato por e-mail como no site atual;
- * saiu porque cada inscrição gastava um lead do plano do RD com quem não é
- * cliente. O cadastro fica no admin (e no ATRAIR, com a chave ligada), e quem
- * avisa o RH é o site. Voltar a mandar é decisão da ATRA, não ajuste: pede uma
- * decisão nova, que reveja a D-67. */
+ * `talent-pool` foi da D-62 à D-67 (15 a 22/10), saiu (cada inscrição gastava
+ * um lead do plano) e **voltou na D-84** (09/12), por decisão do Leonardo: é o
+ * RD que manda os e-mails automáticos ao candidato. Volta só com o contato —
+ * nome, e-mail, telefone e LinkedIn. CPF, RG, nascimento, estado civil,
+ * endereço e currículo vão só ao ATRAIR (`lib/entrega-ao-atrair.ts`), e
+ * `montarPayload` não manda campo personalizado nenhum deste kind: o que é
+ * sensível não chega ao RD nem com os `cf_` ligados. */
 export const KINDS_PARA_O_RD = new Set([
   'contact',
   'chat-lead',
@@ -127,6 +130,7 @@ export const KINDS_PARA_O_RD = new Set([
   /* Os formulários montados no admin (task 050), cada um com o identificador
      e as tags que o marketing escreveu nele. */
   'custom-form',
+  'talent-pool',
 ])
 
 /**
@@ -171,6 +175,7 @@ export function formularioDoRd(kind: string): FormularioDoRd | null {
     'consultant-request': 'consultores',
     'data-maturity-diagnostic': 'diagnostico',
     'rc18-diagnostic': 'diagnostico',
+    'talent-pool': 'talentos',
   }
   return mapa[kind] ?? null
 }
@@ -361,6 +366,16 @@ export function montarPayload(
   if (doc.kind === 'custom-form' && doc.communicationConsent) {
     payload.legal_bases = [{ category: 'communications', type: 'consent', status: 'granted' }]
     payload.available_for_mailing = true
+  }
+
+  /* D-84: do Banco de Talentos o RD recebe o contato e mais nada. `linkedin`
+     é campo padrão do RD (não `cf_`), e vai sempre. A mensagem do candidato e
+     os dados pessoais ficam de fora mesmo com os campos personalizados
+     ligados: o `return` abaixo vem antes deles de propósito. */
+  if (doc.kind === 'talent-pool') {
+    const linkedin = doc.talent?.linkedin?.trim()
+    if (linkedin) payload.linkedin = linkedin
+    return payload
   }
 
   if (config.camposPersonalizados) {

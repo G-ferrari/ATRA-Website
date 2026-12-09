@@ -3000,3 +3000,53 @@ errada no servidor, **todo** envio cai em "atualize a página"; o log mostra
 `invalid-input-secret`. Robô que já chegou ao RD não é apagado por isto: a
 limpeza dos leads de 02/12 é na RD.
 
+
+## D-84 — Banco de Talentos completo: 4 passos, RD só com o contato, ATRAIR com tudo
+
+**Data:** 09/12/2026. **Quem decidiu:** Leonardo. **Revê:** D-67 (o Trabalhe
+Conosco volta ao RD) e a lista de formatos do currículo de 26/11 (sai o `.doc`).
+
+**Contexto.** O ATRAIR passou a pedir CPF, RG, nascimento, estado civil e
+endereço nas vagas (item 403 de lá). O Banco de Talentos do site, para quem não
+achou vaga, pedia só contato, LinkedIn e currículo, e a rota do ATRAIR que o
+recebe descartava currículo, endereço e documentos.
+
+**Decisão.**
+
+- O formulário de `/carreiras#banco-talentos` começa **fechado**, atrás do
+  convite "Não achou sua vaga?", e abre em **4 passos em acordeão**: contato
+  (telefone e LinkedIn obrigatórios), dados pessoais (CPF com dígito
+  verificador, RG, nascimento, estado civil), endereço (CEP obrigatório,
+  preenchido pelo ViaCEP no navegador) e currículo (PDF ou `.docx`), com área,
+  senioridade, mensagem e o **aceite** do aviso de privacidade. O próximo passo
+  só abre com o atual válido; os concluídos mostram um resumo e "Editar".
+  Sem JavaScript, é um formulário comprido que a action confere inteiro.
+- **Expedição do RG e filiação ficam de fora**: só as vagas específicas do
+  ATRAIR pedem.
+- O site **grava primeiro** e depois entrega, cada destino por si:
+  - **RD Station**: volta a receber o Banco de Talentos (identificador
+    `site-trabalhe-conosco`, editável em Sistema → Integrações), **só com
+    nome, e-mail, telefone e LinkedIn** — é o RD que manda os e-mails
+    automáticos ao candidato. Nenhum campo personalizado deste kind vai, nem
+    com os `cf_` ligados. O aviso ao RH continua saindo do site, mesmo com o
+    RD aceitando (o RD fala com o candidato, não com o RH).
+  - **ATRAIR**: recebe tudo, currículo em base64, no contrato `POST
+    /api/public/talent-pool` com `formulario: "completo"` e `x-api-key`. O
+    resultado fica no cadastro (grupo `atrair`): entregue com o id, recusado
+    (400/401/503, espera alguém editar) ou falha passageira (429, 5xx, rede:
+    tenta de novo sozinho, 10 min dobrando até 12 h, 8 tentativas). A
+    varredura é um temporizador do processo (`lib/agendar-entregas.ts`), que
+    também tenta de novo o RD do Banco de Talentos nas primeiras 24 h.
+- **Segunda tranca do ATRAIR**: "O ATRAIR já recebe a candidatura completa"
+  (`atrair.talentPoolFull`), nasce **desligada**. O ATRAIR de antes do item A1
+  responde 201 ao corpo novo e joga fora currículo e documentos; enquanto a
+  caixa estiver desligada, as candidaturas esperam no admin e vão todas,
+  inteiras, nos 10 minutos seguintes a ligar.
+- O currículo aceita só **PDF e `.docx`**: o ATRAIR lê o texto com o
+  `mammoth`, que não abre o `.doc` antigo.
+
+**Consequências.** CPF, RG e endereço passam a existir em `form-submissions`,
+que editor e admin leem; a retenção de 6 meses (P-17) apaga o cadastro inteiro.
+Eles nunca vão ao RD, ao e-mail de aviso nem ao log. Cada inscrição volta a
+gastar um lead do plano do RD (o motivo da D-67): apagar o identificador em
+Sistema → Integrações desliga só o RD, sem mexer no ATRAIR.

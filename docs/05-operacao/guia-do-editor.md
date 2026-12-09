@@ -349,15 +349,22 @@ que o currículo é usado. O e-mail que avisa o RH de cada candidatura não é
 apagado pelo site: quem recebe precisa apagar no mesmo prazo, ou o aviso precisa
 dizer que ele fica.
 
-O **Trabalhe Conosco** (o banco de talentos de /carreiras, sem currículo) tem o
+O **Trabalhe Conosco** (o banco de talentos de /carreiras) tem o
 aviso dele no mesmo lugar: **Contato → Candidaturas → Aviso de privacidade do
 banco de talentos**. Também é do RH e do jurídico: para que o cadastro é usado,
 por quanto tempo fica guardado e como pedir a exclusão. Diferente do da
 candidatura, **vazio, o formulário continua aparecendo**, só que sem aviso.
 Cada cadastro guarda uma cópia do aviso que a pessoa viu ("Aviso exibido no
 cadastro", no envio do formulário), e trocar o texto não muda os cadastros
-antigos. O cadastro fica em Envios de formulário e vai ao ATRAIR quando essa
-integração está ligada; **não vai ao RD** (D-67, 22/10).
+antigos. Desde 09/12 (D-84) o formulário pede também CPF, RG,
+nascimento, estado civil, endereço e o aceite do aviso — o aviso precisa dizer
+que esses dados vão ao ATRAIR. O cadastro fica em Envios de formulário; ao
+**RD** vão só nome, e-mail, telefone e LinkedIn, e ao **ATRAIR** vai tudo,
+currículo incluso. No envio, o bloco **ATRAIR (recrutamento)** diz se chegou
+("Entregue em"), a última falha e quando o site tenta de novo. Falha passageira
+o site repete sozinho; recusa do ATRAIR (um campo, a chave) espera alguém
+corrigir e editar o envio (marcar como lido serve). A entrega só começa com
+**Sistema → Integrações → O ATRAIR já recebe a candidatura completa** ligado.
 
 ## Leads no RD Station: identificadores, tags e a chave
 

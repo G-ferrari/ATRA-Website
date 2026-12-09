@@ -13,15 +13,16 @@ describe('conferirArquivoNoNavegador', () => {
     expect(conferirArquivoNoNavegador({ name: 'cv.pdf', size: 0 })).toBe('ausente')
   })
 
-  it('aceita PDF e Word até 5 MB, pela extensão', () => {
-    for (const nome of ['cv.pdf', 'CV.PDF', 'cv.docx', 'cv.doc']) {
+  it('aceita PDF e Word (.docx) até 5 MB, pela extensão', () => {
+    for (const nome of ['cv.pdf', 'CV.PDF', 'cv.docx']) {
       expect(conferirArquivoNoNavegador({ name: nome, size: 1000 })).toBeNull()
     }
     expect(conferirArquivoNoNavegador({ name: 'cv.pdf', size: MAX_CURRICULO_BYTES })).toBeNull()
   })
 
   it('recusa outro formato e o que passa de 5 MB', () => {
-    for (const nome of ['cv.png', 'cv.docm', 'cv.exe', 'cv.pdf.exe', 'cv']) {
+    /* `.doc` saiu em 09/12 (D-84): o ATRAIR não lê o Word 97-2003. */
+    for (const nome of ['cv.png', 'cv.doc', 'cv.docm', 'cv.exe', 'cv.pdf.exe', 'cv']) {
       expect(conferirArquivoNoNavegador({ name: nome, size: 1000 })).toBe('formato')
     }
     expect(conferirArquivoNoNavegador({ name: 'cv.pdf', size: MAX_CURRICULO_BYTES + 1 })).toBe('grande')
@@ -29,7 +30,7 @@ describe('conferirArquivoNoNavegador', () => {
 })
 
 describe('conferirCurriculo (servidor)', () => {
-  it('aceita PDF, DOCX e DOC pela assinatura, com o tipo do formato conferido', async () => {
+  it('aceita PDF e DOCX pela assinatura, com o tipo do formato conferido; .doc não', async () => {
     const pdf = await conferirCurriculo(arquivo('Meu Currículo.pdf', PDF, 'text/plain'))
     expect(pdf).toMatchObject({ ok: true, mimetype: 'application/pdf' })
     /* O nome vira chave no bucket: sem espaço nem acento, com a extensão. */
@@ -38,7 +39,7 @@ describe('conferirCurriculo (servidor)', () => {
       ok: true,
       mimetype: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     })
-    expect(await conferirCurriculo(arquivo('cv.doc', DOC))).toMatchObject({ ok: true, mimetype: 'application/msword' })
+    expect(await conferirCurriculo(arquivo('cv.doc', DOC))).toEqual({ ok: false, motivo: 'formato' })
   })
 
   it('recusa o executável renomeado e o formato trocado', async () => {

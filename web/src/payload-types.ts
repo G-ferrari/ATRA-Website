@@ -12308,6 +12308,31 @@ export interface FormSubmission {
     area?: string | null;
     seniority?: string | null;
     privacyNotice?: string | null;
+    message?: string | null;
+    cpf?: string | null;
+    rg?: string | null;
+    birthDate?: string | null;
+    maritalStatus?: string | null;
+    address?: {
+      cep?: string | null;
+      street?: string | null;
+      number?: string | null;
+      complement?: string | null;
+      district?: string | null;
+      city?: string | null;
+      state?: string | null;
+    };
+    consentAt?: string | null;
+  };
+  atrair?: {
+    applicantId?: string | null;
+    /**
+     * Empty: the application has not reached ATRAIR yet. Temporary failures retry on their own; an ATRAIR rejection waits for someone to edit this submission (e.g. mark it read).
+     */
+    syncedAt?: string | null;
+    error?: string | null;
+    attempts?: number | null;
+    nextAttemptAt?: string | null;
   };
   chatContext?: string | null;
   diagnostic?: {
@@ -16599,6 +16624,32 @@ export interface FormSubmissionsSelect<T extends boolean = true> {
         area?: T;
         seniority?: T;
         privacyNotice?: T;
+        message?: T;
+        cpf?: T;
+        rg?: T;
+        birthDate?: T;
+        maritalStatus?: T;
+        address?:
+          | T
+          | {
+              cep?: T;
+              street?: T;
+              number?: T;
+              complement?: T;
+              district?: T;
+              city?: T;
+              state?: T;
+            };
+        consentAt?: T;
+      };
+  atrair?:
+    | T
+    | {
+        applicantId?: T;
+        syncedAt?: T;
+        error?: T;
+        attempts?: T;
+        nextAttemptAt?: T;
       };
   chatContext?: T;
   diagnostic?:
@@ -17173,13 +17224,17 @@ export interface Integration {
      */
     talentPool?: boolean | null;
     /**
+     * Turn on only after ATRAIR ships the route that accepts CPF, RG, address and the attached CV (items A1, A2, A3 and A7). Off: Talent Pool applications are kept here and delivered to ATRAIR within 10 minutes of turning it on.
+     */
+    talentPoolFull?: boolean | null;
+    /**
      * The base of the ATRAIR API, without the route — the site appends /api/public/vagas and /api/public/talent-pool. Pre-filled with this environment’s address; change it only if ATRAIR moves. Empty: both toggles above stay inert.
      */
     endpoint?: string | null;
   };
   rdStationMarketing?: {
     /**
-     * On: every submission of the forms below becomes a conversion in RD (needs the API key on the server). Off: the lead stays in Form submissions only. Work with us sign-ups and job applications with a CV never go: they stay here in the admin.
+     * On: every submission of the forms below becomes a conversion in RD (needs the API key on the server). Off: the lead stays in Form submissions only. From the talent pool only name, e-mail, phone and LinkedIn go (never CPF, RG, address or CV), and job applications with a CV never go.
      */
     enabled?: boolean | null;
     /**
@@ -17199,6 +17254,7 @@ export interface Integration {
       materialDownload?: string | null;
       consultantRequest?: string | null;
       dataMaturityDiagnostic?: string | null;
+      talentPool?: string | null;
     };
     /**
      * The tags the lead gets in RD, per form. Type and press Enter for each; use the same names as in RD. Empty: the lead arrives untagged.
@@ -17210,6 +17266,7 @@ export interface Integration {
       materialDownload?: string[] | null;
       consultantRequest?: string[] | null;
       dataMaturityDiagnostic?: string[] | null;
+      talentPool?: string[] | null;
     };
   };
   englishTranslation?: {
@@ -17963,6 +18020,7 @@ export interface IntegrationsSelect<T extends boolean = true> {
     | {
         jobsFeed?: T;
         talentPool?: T;
+        talentPoolFull?: T;
         endpoint?: T;
       };
   rdStationMarketing?:
@@ -17979,6 +18037,7 @@ export interface IntegrationsSelect<T extends boolean = true> {
               materialDownload?: T;
               consultantRequest?: T;
               dataMaturityDiagnostic?: T;
+              talentPool?: T;
             };
         tags?:
           | T
@@ -17989,6 +18048,7 @@ export interface IntegrationsSelect<T extends boolean = true> {
               materialDownload?: T;
               consultantRequest?: T;
               dataMaturityDiagnostic?: T;
+              talentPool?: T;
             };
       };
   englishTranslation?:

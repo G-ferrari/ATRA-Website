@@ -33,8 +33,9 @@ const config = (extra: Partial<IntegracaoRd> = {}): IntegracaoRd => ({
     download: CONVERSOES_PADRAO.materialDownload,
     consultores: CONVERSOES_PADRAO.consultantRequest,
     diagnostico: CONVERSOES_PADRAO.dataMaturityDiagnostic,
+    talentos: CONVERSOES_PADRAO.talentPool,
   },
-  tags: { contato: [], chat: [], newsletter: ['newsletter'], download: [], consultores: [], diagnostico: [] },
+  tags: { contato: [], chat: [], newsletter: ['newsletter'], download: [], consultores: [], diagnostico: [], talentos: [] },
   ...extra,
 })
 
@@ -69,6 +70,8 @@ const COMERCIAIS = [
   'consultant-request',
   'data-maturity-diagnostic',
   'custom-form',
+  /* D-84: de volta, só com o contato — ver "banco de talentos no RD". */
+  'talent-pool',
 ]
 
 /* O grupo como a action do diagnóstico grava: números do motor, top 3 no
@@ -102,23 +105,9 @@ describe('deveSincronizar', () => {
   })
 
   /* A candidatura com currículo é RH: currículo em base de marketing seria
-     desvio de finalidade (D-29, mantido). O banco de talentos foi da D-62 à
-     D-67 e saiu: cada inscrição gastava um lead do plano do RD. */
-  it('segura a candidatura com currículo e o banco de talentos', () => {
+     desvio de finalidade (D-29, mantido). */
+  it('segura a candidatura com currículo', () => {
     expect(deveSincronizar(lead({ kind: 'job-application' }))).toBe(false)
-    expect(deveSincronizar(lead({ kind: 'talent-pool' }))).toBe(false)
-  })
-
-  /* ⚠️ D-67: o cadastro do banco de talentos ainda guarda a cópia do aviso de
-     privacidade (`talent.privacyNotice`), que da D-62 à D-67 era o que o
-     liberava para o RD. Um cadastro daquela semana, com a cópia, não pode ir
-     quando o RH o marcar como lido no admin. */
-  it('banco de talentos não vai nem com a cópia do aviso no cadastro', () => {
-    const comAviso = {
-      ...lead({ kind: 'talent-pool' }),
-      talent: { privacyNotice: 'Seu cadastro também vai ao RD Station.' },
-    } as LeadParaRd
-    expect(deveSincronizar(comAviso)).toBe(false)
   })
 
   it('kind fora da lista não vai', () => {
@@ -152,9 +141,8 @@ describe('identificadorDe', () => {
     expect(identificadorDe({ kind: 'consultant-request' }, c)).toBe('site-solicitacao-consultores')
     expect(identificadorDe({ kind: 'data-maturity-diagnostic' }, c)).toBe('site-diagnostico-maturidade')
     expect(identificadorDe({ kind: 'rc18-diagnostic' }, c)).toBe('site-diagnostico-maturidade')
-    /* D-67: sem formulário no RD, sem identificador — a segunda trava, se o
-       kind voltasse à lista por engano. */
-    expect(identificadorDe({ kind: 'talent-pool' }, c)).toBeNull()
+    /* D-84: o Banco de Talentos voltou, com o nome da primeira vez. */
+    expect(identificadorDe({ kind: 'talent-pool' }, c)).toBe('site-trabalhe-conosco')
   })
 
   it('kind sem identificador (apagado no admin, ou RH) é null', () => {
@@ -367,14 +355,40 @@ describe('montarPayload', () => {
   })
 })
 
-/* D-67 (22/10): o Trabalhe Conosco não vai ao RD. Da D-62 à D-67 ia, com o
-   perfil em campos próprios; o que sobra é provar que nenhuma peça daquele
-   envio continua de pé. */
-describe('banco de talentos fora do RD', () => {
-  it('não é formulário do RD, e não há campo personalizado de candidato', () => {
-    expect(formularioDoRd('talent-pool')).toBeNull()
-    expect(Object.keys(CAMPOS_PERSONALIZADOS)).not.toContain('talentos')
-    expect(Object.keys(CONVERSOES_PADRAO)).not.toContain('talentPool')
+/* D-84 (09/12): o Banco de Talentos voltou ao RD, e **só com o contato**. CPF,
+   RG, endereço, mensagem e currículo vão ao ATRAIR; nenhum deles pode chegar
+   ao RD, nem com os campos personalizados ligados. */
+describe('banco de talentos no RD', () => {
+  const candidato = {
+    ...lead({ kind: 'talent-pool', phone: '(11) 99999-8888', message: 'LinkedIn: …\nCidade: São Paulo/SP' }),
+    source: '/carreiras',
+    talent: {
+      linkedin: 'https://www.linkedin.com/in/ana',
+      cpf: '123.456.789-09',
+      rg: '12.345.678-9',
+      message: 'Quero trabalhar com dados.',
+    },
+  } as LeadParaRd
+
+  it('vai com nome, e-mail, telefone e LinkedIn — e nada além disso', () => {
+    const p = montarPayload(candidato, 'site-trabalhe-conosco', { ...config(), camposPersonalizados: true })
+    expect(p).toEqual({
+      conversion_identifier: 'site-trabalhe-conosco',
+      email: 'lead@empresa.com.br',
+      name: 'Maria',
+      personal_phone: '+5511999998888',
+      company_name: 'Empresa X',
+      linkedin: 'https://www.linkedin.com/in/ana',
+    })
+    const texto = JSON.stringify(p)
+    for (const sensivel of ['123.456.789-09', '12.345.678-9', 'São Paulo', 'Quero trabalhar']) {
+      expect(texto).not.toContain(sensivel)
+    }
+  })
+
+  it('é o formulário "talentos" do admin', () => {
+    expect(formularioDoRd('talent-pool')).toBe('talentos')
+    expect(deveSincronizar(candidato)).toBe(true)
   })
 })
 
