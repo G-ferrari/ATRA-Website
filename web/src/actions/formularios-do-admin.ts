@@ -9,6 +9,7 @@ import { destinoDoAviso } from '@/lib/destino-do-aviso'
 import { enviarAviso } from '@/lib/email'
 import { conferirEnvio, MAX_CAMPOS, MAX_TEXTO_LONGO, nomeDoCampo, type ConferenciaDoEnvio } from '@/lib/formularios-do-admin'
 import { ipDe } from '@/lib/ip'
+import { CAMPO_DA_VERIFICACAO, conferirHumano, ERRO_DA_VERIFICACAO } from '@/lib/verificacao-humana'
 import { isLocale, type Locale } from '@/lib/locales'
 import { destinoDepoisDoEnvio, toConfigDoFormulario } from '@/lib/mappers/form'
 import { getPayload } from '@/lib/payload'
@@ -138,6 +139,11 @@ export async function enviarFormularioDoAdmin(dados: FormData): Promise<Resultad
     console.warn('[formulario-do-admin] barrado por limite de envios do IP')
     if (destino) redirect(destino)
     return { ok: true }
+  }
+  /* D-83: o Turnstile, depois das barreiras baratas e antes do banco. Inerte
+   * sem as duas chaves. Recusa com erro de verdade (ver `verificacao-humana.ts`). */
+  if (!(await conferirHumano(dados.get(CAMPO_DA_VERIFICACAO), ipDe(await headers()))).ok) {
+    return { ok: false, erro: ERRO_DA_VERIFICACAO[locale] }
   }
   if (rotuloDoConsentimento) {
     const idDoConsentimento = config.campos.find((c) => c.consentimento)?.id

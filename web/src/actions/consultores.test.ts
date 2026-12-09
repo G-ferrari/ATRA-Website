@@ -10,11 +10,16 @@ const enviarAviso = vi.fn()
 const lerContato = vi.fn()
 const excedeuPorIp = vi.fn()
 const getPayload = vi.fn()
+const conferirHumano = vi.fn()
 
 vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'x-real-ip': '203.0.113.7' }) }))
 vi.mock('@/lib/payload', () => ({ getPayload: () => getPayload() }))
 vi.mock('@/lib/email', () => ({ enviarAviso: (...a: unknown[]) => enviarAviso(...a) }))
 vi.mock('@/lib/contato', () => ({ lerContato: () => lerContato() }))
+vi.mock('@/lib/verificacao-humana', async (original) => ({
+  ...(await original<typeof import('@/lib/verificacao-humana')>()),
+  conferirHumano: (...a: unknown[]) => conferirHumano(...a),
+}))
 vi.mock('@/lib/anti-spam', async (original) => ({
   ...(await original<typeof import('@/lib/anti-spam')>()),
   excedeuPorIp: (...a: unknown[]) => excedeuPorIp(...a),
@@ -45,6 +50,7 @@ beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   vi.spyOn(console, 'error').mockImplementation(() => {})
   excedeuPorIp.mockReturnValue(false)
+  conferirHumano.mockResolvedValue({ ok: true, motivo: 'desligada' })
   getPayload.mockResolvedValue(payload)
   lerContato.mockResolvedValue({
     email: 'negocios@atra.com.br',
@@ -365,5 +371,31 @@ describe('solicitarConsultores — depois de gravar, é sucesso', () => {
     const r = await solicitarConsultores(valido({ perfis: perfis('12') }))
     expect(r).toMatchObject({ ok: false })
     expect(payload.create).not.toHaveBeenCalled()
+  })
+})
+
+/* D-83 — 02/12: pedidos em sequência (aliceagito00@, 01@, 06@…) passaram pelas
+ * três barreiras de antes. Com o Turnstile ligado, o envio sem a aprovação do
+ * Cloudflare não grava, não chega ao RD e não avisa o comercial. */
+describe('solicitarConsultores — verificação de humano (Turnstile)', () => {
+  it('recusado pelo Cloudflare: erro de verdade, nada gravado, campos de volta', async () => {
+    conferirHumano.mockResolvedValue({ ok: false, motivo: 'recusado' })
+    const r = await solicitarConsultores(valido({ message: 'Preciso de um DBA', 'cf-turnstile-response': 'falso' }))
+    expect(r).toMatchObject({ ok: false, codigo: 'falha', valores: { email: 'gestora@banco.com.br' } })
+    expect(getPayload).not.toHaveBeenCalled()
+    expect(payload.create).not.toHaveBeenCalled()
+    expect(enviarAviso).not.toHaveBeenCalled()
+  })
+
+  it('manda o token inteiro e o IP da requisição', async () => {
+    const token = 'x'.repeat(900)
+    await solicitarConsultores(valido({ message: 'Preciso de um DBA', 'cf-turnstile-response': token }))
+    expect(conferirHumano).toHaveBeenCalledWith(token, '203.0.113.7')
+  })
+
+  it('vem depois do limite por IP: robô barrado ali nem chega ao Cloudflare', async () => {
+    excedeuPorIp.mockReturnValue(true)
+    await solicitarConsultores(valido({ message: 'Preciso de um DBA' }))
+    expect(conferirHumano).not.toHaveBeenCalled()
   })
 })

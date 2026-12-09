@@ -35,7 +35,18 @@ const TEXTOS = {
   },
 } as const
 
-export function CampoDoLinkedin({ locale, className }: { locale: Locale; className: string }) {
+export function CampoDoLinkedin({
+  locale,
+  className,
+  placeholder,
+}: {
+  locale: Locale
+  className: string
+  /** Quando o rótulo já está visível acima do campo (o Banco de Talentos em
+   *  passos, D-84), o placeholder vira só o exemplo. O `aria-label` continua o
+   *  texto completo. */
+  placeholder?: string
+}) {
   const t = TEXTOS[locale]
   const id = useId()
   const [erro, setErro] = useState<string | null>(null)
@@ -50,7 +61,7 @@ export function CampoDoLinkedin({ locale, className }: { locale: Locale; classNa
         name="linkedin"
         inputMode="url"
         autoComplete="url"
-        placeholder={t.placeholder}
+        placeholder={placeholder ?? t.placeholder}
         aria-label={t.placeholder}
         required
         aria-invalid={erro ? true : undefined}

@@ -18,7 +18,8 @@ vi.mock('@/lib/payload', () => ({ getPayload: () => getPayload() }))
 vi.mock('@/lib/email', () => ({ enviarAviso: (...a: unknown[]) => enviarAviso(...a) }))
 vi.mock('@/lib/contato', () => ({ lerContato: () => lerContato() }))
 vi.mock('@/lib/integracoes', () => ({ lerIntegracaoAtrair: () => lerIntegracaoAtrair() }))
-vi.mock('@/lib/atrair', () => ({ enviarParaAtrair: async () => false }))
+const entregarCadastroAoAtrair = vi.fn()
+vi.mock('@/lib/entrega-ao-atrair', () => ({ entregarCadastroAoAtrair: (...a: unknown[]) => entregarCadastroAoAtrair(...a) }))
 vi.mock('@/lib/anti-spam', async (original) => ({
   ...(await original<typeof import('@/lib/anti-spam')>()),
   excedeuPorIp: () => false,
@@ -34,8 +35,33 @@ const form = (campos: Record<string, string>, cv: File | null = PDF()) => {
   return f
 }
 const contato = () => form({ kind: 'contact', email: 'lead@empresa.com.br', name: 'Maria', message: 'Oi' })
-const talento = () =>
-  form({ kind: 'talent-pool', email: 'cand@exemplo.com', name: 'Ana', area: 'Data Engineering', linkedin: 'linkedin.com/in/ana' })
+/* D-84: o Banco de Talentos completo, com tudo o que os 4 passos pedem. */
+const COMPLETO = {
+  phone: '(11) 99999-8888',
+  cpf: '123.456.789-09',
+  rg: '12.345.678-9',
+  birthDate: '1990-05-17',
+  maritalStatus: 'Solteiro(a)',
+  cep: '01310100',
+  street: 'Avenida Paulista',
+  number: '1000',
+  complement: 'apto 52',
+  district: 'Bela Vista',
+  city: 'São Paulo',
+  state: 'SP',
+  message: 'Quero trabalhar com dados.',
+  consent: '1',
+}
+const talento = (extra: Record<string, string> = {}) =>
+  form({
+    kind: 'talent-pool',
+    email: 'cand@exemplo.com',
+    name: 'Ana',
+    area: 'Data Engineering',
+    linkedin: 'linkedin.com/in/ana',
+    ...COMPLETO,
+    ...extra,
+  })
 
 /** Os dados do cadastro gravado em form-submissions (no banco de talentos, o
  *  currículo é gravado antes, em private-files). */
@@ -90,7 +116,7 @@ describe('aviso ao time (task 045)', () => {
       collection: 'form-submissions',
       id: 501,
       data: { notified: true },
-      context: { skipRdSync: true },
+      context: { skipRdSync: true, skipAtrairSync: true },
     })
   })
 
@@ -100,7 +126,9 @@ describe('aviso ao time (task 045)', () => {
     expect(enviarAviso).toHaveBeenCalledTimes(1)
   })
 
-  it('banco de talentos segue a mesma regra, com o aviso indo para o RH', async () => {
+  /* D-84: no Banco de Talentos o RD fala com o candidato, não com o RH — o
+     aviso ao RH sai do site mesmo com o RD tendo aceitado. */
+  it('banco de talentos: o aviso vai ao RH sempre, aceito pelo RD ou não', async () => {
     await enviarFormulario(talento())
     expect(enviarAviso).toHaveBeenCalledWith(expect.objectContaining({ para: 'rh@atra.com.br' }))
 
@@ -108,10 +136,10 @@ describe('aviso ao time (task 045)', () => {
     getPayload.mockResolvedValue(payload)
     payload.create.mockResolvedValue({ id: 502 })
     payload.update.mockResolvedValue({})
+    enviarAviso.mockResolvedValue(true)
     rdGravou({ syncedAt: '2026-10-16T12:00:00Z' })
     await enviarFormulario(talento())
-    expect(enviarAviso).not.toHaveBeenCalled()
-    expect(payload.update).not.toHaveBeenCalled()
+    expect(enviarAviso).toHaveBeenCalledWith(expect.objectContaining({ para: 'rh@atra.com.br' }))
   })
 
   it('não conseguir reler o resultado do RD conta como "não aceitou": avisa', async () => {
@@ -156,11 +184,22 @@ describe('depois de gravar, é sucesso', () => {
     expect(payload.update).not.toHaveBeenCalled()
   })
 
-  /* O ATRAIR é melhor esforço: não ler a integração não pode calar o aviso ao RH. */
-  it('banco de talentos: falha ao ler a integração do ATRAIR não impede o aviso', async () => {
-    lerIntegracaoAtrair.mockRejectedValue(new Error('banco caiu'))
+  /* D-84: a entrega ao ATRAIR é depois de gravar, e falhar nela não cala o
+     aviso ao RH nem vira erro para o candidato. */
+  it('banco de talentos: entrega ao ATRAIR que lança não impede o aviso', async () => {
+    entregarCadastroAoAtrair.mockRejectedValue(new Error('bucket caiu'))
     expect(await enviarFormulario(talento())).toEqual({ ok: true })
     expect(enviarAviso).toHaveBeenCalledWith(expect.objectContaining({ para: 'rh@atra.com.br' }))
+  })
+
+  it('banco de talentos: entrega ao ATRAIR com o cadastro gravado e o currículo da memória', async () => {
+    payload.create.mockImplementation(async ({ collection }) =>
+      collection === 'private-files' ? { id: 77, filename: 'cv-1.pdf' } : { id: 501, kind: 'talent-pool' },
+    )
+    await enviarFormulario(talento())
+    expect(entregarCadastroAoAtrair).toHaveBeenCalledWith(payload, { id: 501, kind: 'talent-pool' }, {
+      cv: expect.objectContaining({ nome: expect.stringMatching(/\.pdf$/), mimetype: 'application/pdf' }),
+    })
   })
 
   it('o log da falha depois de gravar não leva o que o visitante digitou', async () => {
@@ -195,7 +234,7 @@ describe('banco de talentos — o que é gravado (D-62, D-67)', () => {
 
   it('valor fora da lista não é gravado no perfil', async () => {
     await enviarFormulario(
-      form({ kind: 'talent-pool', email: 'c@x.com', area: 'texto livre forjado', linkedin: 'linkedin.com/in/c' }),
+      talento({ area: 'texto livre forjado' }),
     )
     expect(cadastroGravado().talent.area).toBeUndefined()
   })
@@ -237,7 +276,48 @@ describe('banco de talentos — o que é gravado (D-62, D-67)', () => {
     ['imagem no lugar do currículo', new File([new Uint8Array([0x89, 0x50])], 'cv.png'), 'PDF ou um documento do Word'],
     ['executável renomeado', new File([new Uint8Array([0x4d, 0x5a, 0, 0])], 'cv.pdf'), 'PDF ou um documento do Word'],
   ])('%s → erro, e nada é gravado', async (_, cv, mensagem) => {
-    const f = form({ kind: 'talent-pool', email: 'c@x.com', name: 'C', linkedin: 'linkedin.com/in/c' }, cv)
+    const f = form({ kind: 'talent-pool', email: 'c@x.com', name: 'C', linkedin: 'linkedin.com/in/c', ...COMPLETO }, cv)
+    expect(await enviarFormulario(f)).toEqual({ ok: false, erro: expect.stringContaining(mensagem) })
+    expect(payload.create).not.toHaveBeenCalled()
+  })
+
+  /* D-84 (09/12): os dados pessoais e o endereço, gravados no cadastro — e
+     nunca na mensagem que vai no e-mail de aviso. */
+  it('grava CPF, RG, nascimento, estado civil, endereço e o aceite no cadastro', async () => {
+    expect(await enviarFormulario(talento())).toEqual({ ok: true })
+    const data = cadastroGravado()
+    expect(data.phone).toBe('+5511999998888')
+    expect(data.talent).toMatchObject({
+      cpf: '123.456.789-09',
+      rg: '12.345.678-9',
+      birthDate: '1990-05-17',
+      maritalStatus: 'Solteiro(a)',
+      message: 'Quero trabalhar com dados.',
+      address: { cep: '01310-100', street: 'Avenida Paulista', number: '1000', complement: 'apto 52', district: 'Bela Vista', city: 'São Paulo', state: 'SP' },
+      consentAt: expect.any(String),
+    })
+    const aviso = vi.mocked(enviarAviso).mock.calls[0][0].texto as string
+    for (const sensivel of ['123.456.789-09', '12.345.678-9', '1990-05-17', 'Paulista', '01310']) {
+      expect(data.message).not.toContain(sensivel)
+      expect(aviso).not.toContain(sensivel)
+    }
+    expect(data.message).toContain('Cidade: São Paulo/SP')
+  })
+
+  it.each([
+    ['CPF com dígito errado', { cpf: '123.456.789-00' }, 'CPF'],
+    ['CPF repetido', { cpf: '111.111.111-11' }, 'CPF'],
+    ['sem telefone', { phone: '' }, 'telefone'],
+    ['sem RG', { rg: '12' }, 'RG'],
+    ['menor de 14 anos', { birthDate: '2020-01-01' }, 'nascimento'],
+    ['estado civil fora da lista', { maritalStatus: 'Enrolado' }, 'estado civil'],
+    ['CEP curto', { cep: '0131' }, 'CEP'],
+    ['sem número', { number: '' }, 'número'],
+    ['UF inexistente', { state: 'XX' }, 'UF'],
+    ['sem o aceite', { consent: '' }, 'aviso de privacidade'],
+  ])('%s → erro, e nada é gravado', async (_, extra, mensagem) => {
+    const f = talento(extra)
+    if (!extra[Object.keys(extra)[0] as keyof typeof extra]) f.delete(Object.keys(extra)[0])
     expect(await enviarFormulario(f)).toEqual({ ok: false, erro: expect.stringContaining(mensagem) })
     expect(payload.create).not.toHaveBeenCalled()
   })

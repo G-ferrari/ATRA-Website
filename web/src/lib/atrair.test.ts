@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { buscarVagasAbertas, enviarParaAtrair } from './atrair'
+import { buscarVagasAbertas, entregarAoAtrair, type CandidaturaParaAtrair } from './atrair'
 import type { IntegracaoAtrair } from '@/types/content'
 
 /* Duas regras que não podem quebrar em silêncio:
@@ -16,6 +16,7 @@ const LIGADA: IntegracaoAtrair = {
   endpoint: 'https://atrair.exemplo',
   vagas: true,
   bancoDeTalentos: true,
+  formularioCompleto: true,
 }
 
 describe('buscarVagasAbertas', () => {
@@ -132,16 +133,14 @@ describe('buscarVagasAbertas', () => {
   })
 })
 
-describe('enviarParaAtrair', () => {
+describe('entregarAoAtrair (D-84)', () => {
   const fetchMock = vi.fn()
   const chaveOriginal = process.env.ATRAIR_API_KEY
-  const candidatura = { name: 'Maria', email: 'maria@exemplo.com' }
+  const candidatura = { formulario: 'completo', name: 'Maria', email: 'maria@exemplo.com' } as CandidaturaParaAtrair
 
   beforeEach(() => {
     vi.stubGlobal('fetch', fetchMock)
     fetchMock.mockReset()
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    vi.spyOn(console, 'error').mockImplementation(() => {})
     process.env.ATRAIR_API_KEY = 'chave'
   })
 
@@ -151,30 +150,62 @@ describe('enviarParaAtrair', () => {
     process.env.ATRAIR_API_KEY = chaveOriginal
   })
 
+  const resposta = (status: number, corpo: unknown = {}, cabecalhos: Record<string, string> = {}) =>
+    ({ ok: status < 300, status, json: async () => corpo, headers: new Headers(cabecalhos) }) as Response
+
   it('chave própria: desligar o Banco de Talentos não desliga as vagas', async () => {
     /* As duas chaves são separadas por decisão do dono (D-41). Este teste é o
        que impede alguém "simplificar" para uma só. */
-    expect(await enviarParaAtrair(candidatura, { ...LIGADA, bancoDeTalentos: false })).toBe(false)
+    expect(await entregarAoAtrair(candidatura, { ...LIGADA, bancoDeTalentos: false })).toMatchObject({ estado: 'inerte' })
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('ligada, posta no endpoint do banco de talentos', async () => {
-    fetchMock.mockResolvedValue({ ok: true })
-    expect(await enviarParaAtrair(candidatura, LIGADA)).toBe(true)
+  it('⚠️ sem a confirmação de que o ATRAIR recebe o completo, espera — não entrega pela metade', async () => {
+    expect(await entregarAoAtrair(candidatura, { ...LIGADA, formularioCompleto: false })).toMatchObject({ estado: 'inerte' })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('sem endereço ou sem chave no servidor: inerte, sem chamar', async () => {
+    expect(await entregarAoAtrair(candidatura, { ...LIGADA, endpoint: null })).toMatchObject({ estado: 'inerte' })
+    process.env.ATRAIR_API_KEY = ' '
+    expect(await entregarAoAtrair(candidatura, LIGADA)).toMatchObject({ estado: 'inerte' })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('201: entregue, com o id do ATRAIR; posta no endpoint com a chave no cabeçalho', async () => {
+    fetchMock.mockResolvedValue(resposta(201, { success: true, id: 'abc', curriculoGravado: true }))
+    expect(await entregarAoAtrair(candidatura, LIGADA)).toEqual({ estado: 'entregue', id: 'abc' })
     const [url, init] = fetchMock.mock.calls[0]
     expect(String(url)).toBe('https://atrair.exemplo/api/public/talent-pool')
     expect((init as RequestInit).method).toBe('POST')
+    expect(new Headers((init as RequestInit).headers).get('x-api-key')).toBe('chave')
+    expect(JSON.parse(String((init as RequestInit).body)).formulario).toBe('completo')
   })
 
-  it('sem endereço não chama e devolve false', async () => {
-    expect(await enviarParaAtrair(candidatura, { ...LIGADA, endpoint: null })).toBe(false)
-    expect(fetchMock).not.toHaveBeenCalled()
+  it('400: recusada com a mensagem e o campo — não repete sozinho', async () => {
+    fetchMock.mockResolvedValue(resposta(400, { error: 'Informe o seu CPF.', campo: 'cpf' }))
+    expect(await entregarAoAtrair(candidatura, LIGADA)).toEqual({
+      estado: 'recusada',
+      motivo: 'ATRAIR recusou: Informe o seu CPF. (campo: cpf)',
+    })
   })
 
-  it('⚠️ recusa e rede caída devolvem false sem lançar — a inscrição já está no banco', async () => {
-    fetchMock.mockResolvedValue({ ok: false, status: 422, text: async () => 'nope' })
-    expect(await enviarParaAtrair(candidatura, LIGADA)).toBe(false)
+  it.each([401, 503])('%i: configuração — recusada, não repete sozinho', async (status) => {
+    fetchMock.mockResolvedValue(resposta(status, { error: 'chave inválida' }))
+    expect(await entregarAoAtrair(candidatura, LIGADA)).toMatchObject({ estado: 'recusada' })
+  })
+
+  it('429: falhou, com o Retry-After', async () => {
+    fetchMock.mockResolvedValue(resposta(429, { error: 'devagar' }, { 'retry-after': '120' }))
+    expect(await entregarAoAtrair(candidatura, LIGADA)).toMatchObject({ estado: 'falhou', esperarSegundos: 120 })
+  })
+
+  it('5xx, tempo esgotado e rede: falhou, sem lançar', async () => {
+    fetchMock.mockResolvedValue(resposta(502))
+    expect(await entregarAoAtrair(candidatura, LIGADA)).toMatchObject({ estado: 'falhou' })
+    fetchMock.mockRejectedValue(Object.assign(new Error('x'), { name: 'TimeoutError' }))
+    expect(await entregarAoAtrair(candidatura, LIGADA)).toEqual({ estado: 'falhou', motivo: 'tempo esgotado' })
     fetchMock.mockRejectedValue(new Error('ECONNREFUSED'))
-    expect(await enviarParaAtrair(candidatura, LIGADA)).toBe(false)
+    expect(await entregarAoAtrair(candidatura, LIGADA)).toMatchObject({ estado: 'falhou' })
   })
 })

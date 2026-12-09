@@ -18,3 +18,10 @@ export const ehLushaSiteId = (valor: string): boolean =>
  * nome do arquivo (`loader-scripts/<uuid>-loader.js`). Mesmo formato do
  * `siteId` da Lusha; função própria porque o erro do admin nomeia o campo. */
 export const ehRdStationLoaderId = ehLushaSiteId
+
+/* D-83 — a "Site Key" do Turnstile: `0x` e mais 20-odd caracteres de base64url
+ * (`0x4AAAAAAABkMYinukE8nzY`). As chaves de teste do Cloudflare
+ * (`1x00000000000000000000AA`, `3x…FF`) entram também, para o dev e o CI. A
+ * secreta tem o mesmo prefixo e é mais longa (35): o teto de 30 recusa quem
+ * colar a chave errada no campo público. */
+export const ehChaveDoTurnstile = (valor: string): boolean => /^[0-3]x[A-Za-z0-9_-]{16,28}$/.test(valor)

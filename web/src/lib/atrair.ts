@@ -22,16 +22,37 @@ import type { IntegracaoAtrair } from '@/types/content'
 
 const TIMEOUT_MS = 8_000
 
-/** O que o endpoint público do ATRAIR (`POST /api/public/talent-pool`) aceita. */
+/** O que o endpoint público do ATRAIR (`POST /api/public/talent-pool`) aceita
+ *  com `formulario: "completo"` (D-84, contrato em
+ *  `atrair-banco-de-talentos/issues-do-atrair.md`, item A1 de lá). Os nomes
+ *  são os do ATRAIR, em português e inglês misturados como lá. */
 export type CandidaturaParaAtrair = {
+  formulario: 'completo'
   name: string
   email: string
-  phone?: string
-  linkedinUrl?: string
-  /** Valor do select como está na página (pt ou en — o ATRAIR normaliza). */
+  phone: string
+  linkedinUrl: string
+  /** Rótulo em português (o ATRAIR também normaliza o inglês). */
   area?: string
   senioridade?: string
   source?: string
+  /** A mensagem livre do candidato, sem os extras que o admin junta nela. */
+  mensagem?: string
+  cpf: string
+  rg: string
+  /** `AAAA-MM-DD`. */
+  dataDeNascimento: string
+  estadoCivil: string
+  cep: string
+  logradouro: string
+  numero: string
+  complemento?: string
+  bairro: string
+  city: string
+  /** UF. */
+  state: string
+  curriculoAnexado: { name: string; type: string; base64: string }
+  consentimento?: { versao: string; aceitoEm: string }
 }
 
 /** Uma vaga publicada, como o ATRAIR a entrega. Sem valores e sem o cliente. */
@@ -131,46 +152,103 @@ export async function buscarVagasAbertas(integracao: IntegracaoAtrair): Promise<
 }
 
 /**
- * Cria no ATRAIR quem se inscreveu no Banco de Talentos.
+ * O que aconteceu com uma entrega ao ATRAIR — e, com isso, se vale tentar de
+ * novo sozinho. A tabela de respostas é a do contrato (A1).
  *
- * ⚠️ **Melhor esforço, nunca propaga.** A inscrição já está no Postgres quando
- * isto roda (grava primeiro, sincroniza depois — D-26 vale aqui também); a
- * falha fica no log do servidor e nunca vira erro para quem acabou de enviar o
- * currículo. `false` quer dizer "não sincronizou", não "não gravou".
+ * - `inerte`: nada foi chamado, porque falta configuração (chave do admin,
+ *   endereço, `ATRAIR_API_KEY`, ou o ATRAIR ainda não recebe o formulário
+ *   completo). Não é falha: a candidatura espera, e vai quando ligarem.
+ * - `recusada`: o ATRAIR respondeu e não adianta repetir (400 com o campo,
+ *   401/503 de configuração). Repetir só depois de alguém mexer.
+ * - `falhou`: passageira (429, 5xx, tempo esgotado, rede). Tenta de novo.
  */
-export async function enviarParaAtrair(
-  candidatura: CandidaturaParaAtrair,
-  integracao: IntegracaoAtrair,
-): Promise<boolean> {
+export type ResultadoDaEntrega =
+  | { estado: 'entregue'; id: string | null }
+  | { estado: 'inerte'; motivo: string }
+  | { estado: 'recusada'; motivo: string }
+  | { estado: 'falhou'; motivo: string; esperarSegundos?: number }
+
+/** Por que a entrega não vai nem ser tentada; `null` quando está tudo
+ *  configurado. Separada para quem chama poder perguntar **antes** de ir buscar
+ *  o currículo no bucket. */
+export function motivoDeInercia(integracao: IntegracaoAtrair): string | null {
   /* Chave própria, separada da das vagas (D-41): a ida do currículo e a vinda
    * das vagas quebram por motivos diferentes e se desligam em momentos
    * diferentes. */
-  if (!integracao.bancoDeTalentos) return false
-  if (!integracao.endpoint) {
-    console.warn('[atrair] sem endereço no global `integrations` — candidatura não sincronizada')
-    return false
-  }
-  const chave = process.env.ATRAIR_API_KEY
-  if (!chave) {
-    console.warn('[atrair] ATRAIR_API_KEY ausente — candidatura não sincronizada')
-    return false
-  }
+  if (!integracao.bancoDeTalentos) return 'envio ao ATRAIR desligado no admin'
+  /* D-84: o ATRAIR de antes do item A1 responde 201 a este corpo e descarta o
+   * currículo, o endereço e os documentos. Até alguém confirmar no admin que
+   * a rota nova está no ar, a candidatura espera aqui em vez de chegar pela
+   * metade — e vai inteira quando ligarem. */
+  if (!integracao.formularioCompleto) return 'aguardando "O ATRAIR já recebe a candidatura completa" ser ligado no admin'
+  if (!integracao.endpoint) return 'sem endereço do ATRAIR em Sistema → Integrações'
+  if (!process.env.ATRAIR_API_KEY?.trim()) return 'ATRAIR_API_KEY ausente no servidor'
+  return null
+}
 
+/* O currículo vai junto, em base64 (até 5 MB → ~6,7 MB de corpo): 8 s não
+   bastam numa conexão ruim do lado do ATRAIR. */
+const TIMEOUT_DA_ENTREGA_MS = 30_000
+
+/**
+ * Entrega ao ATRAIR uma candidatura do Banco de Talentos.
+ *
+ * ⚠️ **Nunca lança.** A candidatura já está no Postgres quando isto roda
+ * (grava primeiro, entrega depois), e quem chama grava o resultado no
+ * cadastro (`lib/entrega-ao-atrair.ts`). Reenviar é seguro: o ATRAIR deriva o
+ * id do currículo do e-mail, e a segunda entrega vira atualização.
+ *
+ * ⚠️ O motivo devolvido vai para o admin e para o log: nunca leva CPF, RG ou
+ * endereço. O corpo de erro do ATRAIR é `{ error, campo }` com a mensagem
+ * dele, que diz o que falta, não o valor.
+ */
+export async function entregarAoAtrair(
+  candidatura: CandidaturaParaAtrair,
+  integracao: IntegracaoAtrair,
+): Promise<ResultadoDaEntrega> {
+  const inerte = motivoDeInercia(integracao)
+  if (inerte) return { estado: 'inerte', motivo: inerte }
+  const chave = process.env.ATRAIR_API_KEY!.trim()
+
+  let r: Response
   try {
-    const r = await fetch(`${integracao.endpoint}/api/public/talent-pool`, {
+    r = await fetch(`${integracao.endpoint}/api/public/talent-pool`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': chave },
       body: JSON.stringify(candidatura),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(TIMEOUT_DA_ENTREGA_MS),
     })
-    if (!r.ok) {
-      console.error('[atrair] recusou a candidatura:', r.status, await r.text().catch(() => ''))
-      return false
-    }
-    return true
   } catch (e) {
-    /* ⚠️ Nunca propaga: a candidatura já está no banco e visível no admin. */
-    console.error('[atrair] falhou:', e)
-    return false
+    const nome = e instanceof Error ? e.name : 'erro'
+    return { estado: 'falhou', motivo: nome === 'TimeoutError' ? 'tempo esgotado' : `rede (${nome})` }
   }
+
+  const corpo = (await r.json().catch(() => null)) as { id?: unknown; error?: unknown; campo?: unknown } | null
+  const mensagem = typeof corpo?.error === 'string' ? corpo.error.slice(0, 300) : ''
+
+  if (r.ok) {
+    return { estado: 'entregue', id: typeof corpo?.id === 'string' || typeof corpo?.id === 'number' ? String(corpo.id) : null }
+  }
+  if (r.status === 400) {
+    const campo = typeof corpo?.campo === 'string' ? ` (campo: ${corpo.campo.slice(0, 50)})` : ''
+    return { estado: 'recusada', motivo: `ATRAIR recusou: ${mensagem || 'dados inválidos'}${campo}` }
+  }
+  if (r.status === 401 || r.status === 503) {
+    return {
+      estado: 'recusada',
+      motivo: `ATRAIR ${r.status}: ${mensagem || 'confira a chave e a integração no ATRAIR'} — configuração, não repete sozinho`,
+    }
+  }
+  if (r.status === 429) {
+    const depois = Number(r.headers.get('retry-after'))
+    return {
+      estado: 'falhou',
+      motivo: 'ATRAIR 429: limite de envios',
+      ...(Number.isFinite(depois) && depois > 0 ? { esperarSegundos: depois } : {}),
+    }
+  }
+  if (r.status >= 500) return { estado: 'falhou', motivo: `ATRAIR ${r.status}${mensagem ? `: ${mensagem}` : ''}` }
+  /* 404, 413 e o resto: o endereço ou o tamanho estão errados — repetir não
+     muda nada. */
+  return { estado: 'recusada', motivo: `ATRAIR ${r.status}${mensagem ? `: ${mensagem}` : ''}` }
 }

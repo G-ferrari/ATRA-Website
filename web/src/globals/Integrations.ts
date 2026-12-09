@@ -60,9 +60,11 @@ const FORMULARIOS_DO_RD = [
   ['consultantRequest', 'Solicitação de consultores', 'Consultant request'],
   ['dataMaturityDiagnostic', 'Diagnóstico de maturidade de dados', 'Data maturity diagnostic'],
   /* O Trabalhe Conosco esteve aqui da D-62 (15/10) à D-67 (22/10): cada
-     inscrição gastava um lead do plano do RD. Saiu da lista, e as colunas dele
-     foram apagadas na publicação seguinte
-     (`20261022_234755_drop_talent_pool_rd_columns`). */
+     inscrição gastava um lead do plano do RD. Voltou na D-84 (09/12), a
+     pedido do Leonardo, só com o contato (nome, e-mail, telefone e LinkedIn)
+     — é o RD que manda os e-mails automáticos ao candidato. CPF, RG, endereço
+     e currículo vão só ao ATRAIR. */
+  ['talentPool', 'Banco de Talentos (Trabalhe Conosco)', 'Talent pool (Work with us)'],
 ] as const
 
 /* Task 046: o download de e-book vai com o identificador de cada e-book, e o
@@ -123,8 +125,29 @@ export const Integrations: GlobalConfig = {
           label: { pt: 'Enviar currículos para o ATRAIR', en: 'Send CVs to ATRAIR' },
           admin: {
             description: {
-              pt: 'Ligado: quem se inscreve no Banco de Talentos é criado no ATRAIR (que deduplica por e-mail). Desligado: a inscrição fica só em Formulários, aqui no admin. Em nenhum dos casos o candidato vê erro.',
+              pt: 'Ligado: quem se inscreve no Banco de Talentos é criado no ATRAIR (que deduplica por e-mail). Desligado: a inscrição fica só em Envios de formulário, aqui no admin. Em nenhum dos casos o candidato vê erro.',
               en: 'On: Talent Pool sign-ups are created in ATRAIR (deduplicated by e-mail there). Off: the sign-up stays in Form Submissions here. Either way the candidate never sees an error.',
+            },
+          },
+        },
+        {
+          /* D-84 (09/12): a segunda tranca da candidatura completa. O ATRAIR
+           * de antes do item A1 responde 201 ao corpo novo e joga fora o
+           * currículo, o endereço e os documentos — e o site marcaria
+           * "entregue". Nasce desligado; quem liga é quem sabe que a rota nova
+           * está no ar. Enquanto isso, as candidaturas esperam no admin e vão
+           * todas, inteiras, nos minutos seguintes a ligar. */
+          name: 'talentPoolFull',
+          type: 'checkbox',
+          defaultValue: false,
+          label: {
+            pt: 'O ATRAIR já recebe a candidatura completa',
+            en: 'ATRAIR already accepts the full application',
+          },
+          admin: {
+            description: {
+              pt: 'Ligue só depois que o ATRAIR publicar a rota que aceita CPF, RG, endereço e currículo anexo (itens A1, A2, A3 e A7). Desligado: as candidaturas do Banco de Talentos ficam guardadas aqui e são entregues ao ATRAIR em até 10 minutos depois de ligar.',
+              en: 'Turn on only after ATRAIR ships the route that accepts CPF, RG, address and the attached CV (items A1, A2, A3 and A7). Off: Talent Pool applications are kept here and delivered to ATRAIR within 10 minutes of turning it on.',
             },
           },
         },
@@ -186,8 +209,8 @@ export const Integrations: GlobalConfig = {
           label: { pt: 'Enviar leads para o RD Station Marketing', en: 'Send leads to RD Station Marketing' },
           admin: {
             description: {
-              pt: 'Ligado: cada envio dos formulários abaixo vira uma conversão no RD (precisa da chave de API no servidor). Desligado: o lead fica só em Envios de formulário. O Trabalhe Conosco e a candidatura com currículo nunca vão: ficam só aqui no admin.',
-              en: 'On: every submission of the forms below becomes a conversion in RD (needs the API key on the server). Off: the lead stays in Form submissions only. Work with us sign-ups and job applications with a CV never go: they stay here in the admin.',
+              pt: 'Ligado: cada envio dos formulários abaixo vira uma conversão no RD (precisa da chave de API no servidor). Desligado: o lead fica só em Envios de formulário. Do Banco de Talentos vão só nome, e-mail, telefone e LinkedIn (nunca CPF, RG, endereço ou currículo), e a candidatura a vaga com currículo nunca vai.',
+              en: 'On: every submission of the forms below becomes a conversion in RD (needs the API key on the server). Off: the lead stays in Form submissions only. From the talent pool only name, e-mail, phone and LinkedIn go (never CPF, RG, address or CV), and job applications with a CV never go.',
             },
           },
         },

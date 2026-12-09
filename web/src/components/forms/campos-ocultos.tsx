@@ -4,6 +4,7 @@ import { usePathname } from 'next/navigation'
 import { memo, useEffect, useId, useRef } from 'react'
 
 import { CAMPO_ISCA } from '@/lib/anti-spam'
+import { VerificacaoHumana } from '@/components/forms/verificacao-humana'
 import { CHAVES_UTM, lerUtmGuardado, type ChaveUtm } from '@/lib/utm'
 
 /* Os campos escondidos de todo formulário do site: a página de origem, o
@@ -87,6 +88,8 @@ export const CamposOcultos = memo(function CamposOcultos() {
         <label htmlFor={idDaIsca}>Não preencha este campo</label>
         <input id={idDaIsca} name={CAMPO_ISCA} type="text" tabIndex={-1} autoComplete="off" />
       </div>
+      {/* D-83: invisível quase sempre; sem a chave do Turnstile no admin, nada. */}
+      <VerificacaoHumana />
     </>
   )
 })

@@ -1,4 +1,4 @@
-import type { CollectionAfterChangeHook, Payload } from 'payload'
+import type { CollectionAfterChangeHook, Payload, PayloadRequest } from 'payload'
 
 import { toConfigDoFormulario } from '@/lib/mappers/form'
 import { toIntegracaoRd } from '@/lib/mappers/integracao'
@@ -37,16 +37,30 @@ export const sincronizarComRd: CollectionAfterChangeHook = async ({ doc, req, co
      tentaria enviar. */
   if (!chaveDoRdConfigurada()) return doc
 
-  const lead = doc as LeadParaRd & { id: number | string }
-  if (!deveSincronizar(lead)) return doc
+  await sincronizarLeadComRd(req.payload, doc as LeadParaRd & { id: number | string }, req)
+  return doc
+}
 
-  /* Pelo `req.payload`, não pelo `lib/integracoes.ts`: aquele importa o
+/**
+ * Leva um lead ao RD e grava o resultado nele. O corpo do gancho acima,
+ * exportado para a varredura do Banco de Talentos (`lib/agendar-entregas.ts`,
+ * D-84) tentar de novo sem ninguém editar o cadastro — ela chama sem `req`,
+ * fora de transação. Não confere a chave: quem chama confere.
+ */
+export async function sincronizarLeadComRd(
+  payload: Payload,
+  lead: LeadParaRd & { id: number | string },
+  req?: PayloadRequest,
+): Promise<void> {
+  if (!deveSincronizar(lead)) return
+
+  /* Pelo `payload`, não pelo `lib/integracoes.ts`: aquele importa o
    * `lib/payload.ts` (alias `@payload-config`), e este hook entra no grafo do
    * `payload.config` — o importador do WordPress e seus testes carregam o
    * config sem o alias. O global é lido a cada lead, de propósito: o hook roda
    * fora de requisição de página, onde o `cache()` do React não vale. */
-  const config = toIntegracaoRd(await req.payload.findGlobal({ slug: 'integrations', depth: 0 }))
-  const resultado = await enviarConversao(await comFormulario(await comMaterial(lead, req.payload), req.payload), config)
+  const config = toIntegracaoRd(await payload.findGlobal({ slug: 'integrations', depth: 0 }))
+  const resultado = await enviarConversao(await comFormulario(await comMaterial(lead, payload), payload), config)
 
   try {
     /* ⚠️ Direto no adaptador (`db.updateOne`), com o `req` (15/10). Duas
@@ -66,10 +80,10 @@ export const sincronizarComRd: CollectionAfterChangeHook = async ({ doc, req, co
      * O `db.updateOne` usa a mesma transação sem validação, sem ganchos (não
      * precisa do `skipRdSync`) e sem `killTransaction`. O grupo vai inteiro:
      * os três campos são deste gancho. */
-    await req.payload.db.updateOne({
+    await payload.db.updateOne({
       collection: 'form-submissions',
       id: lead.id,
-      req,
+      ...(req && { req }),
       returning: false,
       data: {
         rd: resultado.ok
@@ -80,8 +94,6 @@ export const sincronizarComRd: CollectionAfterChangeHook = async ({ doc, req, co
   } catch (e) {
     console.error('[rd] não gravou o resultado da sincronização:', e)
   }
-
-  return doc
 }
 
 /* Task 046 — o download vai ao RD com o identificador do e-book baixado, e o

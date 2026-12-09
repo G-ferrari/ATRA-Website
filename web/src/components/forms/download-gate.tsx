@@ -5,6 +5,7 @@ import { useActionState, useEffect, useRef } from 'react'
 
 import { baixarMaterial, type ResultadoDownload } from '@/actions/materiais'
 import { CAMPO_ISCA } from '@/lib/anti-spam'
+import { VerificacaoHumana } from '@/components/forms/verificacao-humana'
 import { useRastrearEnvio } from '@/lib/use-rastrear-envio'
 
 /* MIG-104 — o formulário que troca contato por download, na página do material,
@@ -59,6 +60,8 @@ export function DownloadGate({ resourceId }: { resourceId: number }) {
       <input type="hidden" name="resourceId" value={resourceId} />
       <input ref={carimbo} type="hidden" name="carimbo" defaultValue="0" />
       <input type="text" name={CAMPO_ISCA} tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px] h-0 w-0 opacity-0" />
+      {/* D-83: invisível quase sempre; sem a chave do Turnstile no admin, nada. */}
+      <VerificacaoHumana />
 
       <input name="name" placeholder="Seu nome" aria-label="Nome" className={CAMPO} />
       <input name="email" type="email" required placeholder="E-mail corporativo" aria-label="E-mail" className={CAMPO} />

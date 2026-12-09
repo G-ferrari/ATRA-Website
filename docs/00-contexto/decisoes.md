@@ -2961,3 +2961,92 @@ prévias, que a Karen aprovou em 06/11 ("Pode seguir!").
 **Consequências.** Com arquivos de produção, os logos ficam parelhos; os que
 ainda destoam são de arquivo: HDI marcado para ampliar sem precisar, B3, Icatu
 e Nice com margem em volta. Conserto no admin, não no código.
+
+## D-83 — Verificação de humano (Cloudflare Turnstile) em todos os formulários
+
+**Contexto.** Em 02/12, por volta das 06:40, chegaram ao RD Station vários
+pedidos seguidos do formulário de /consultores, com e-mails em sequência
+(`aliceagito00@gmail.com`, `01`, `06`…), em cerca de um minuto. A Taciane
+(marketing) levantou no grupo; o Lyncon lembrou que o WordPress tinha a
+validação do Cloudflare. As três barreiras de MIG-101 (isca, tempo mínimo de
+3 s e 5 envios por IP por hora) pegam o robô genérico; um robô que dirige
+navegador de verdade, espera e troca de IP passa pelas três. O site novo não
+está atrás do Cloudflare (o DNS aponta direto para a VM).
+
+**Decisão.**
+
+- Quarta barreira, o **Turnstile** do Cloudflare, em todo formulário público:
+  contato, Banco de Talentos, consultores, diagnóstico de maturidade,
+  candidatura, download de material, newsletter, convite do chat e os
+  formulários montados no admin. Modo `interaction-only`: o visitante quase
+  nunca vê nada; a caixa só aparece quando o Cloudflare desconfia. Não é o
+  quebra-cabeça que a nota de `anti-spam.ts` recusa.
+- **Dupla tranca**, como o RD e o ATRAIR: a *Site Key* (pública) no admin, em
+  Sistema → Rastreamento (`tracking.turnstileSiteKey`), e a *Secret Key* no
+  ambiente (`TURNSTILE_SECRET_KEY`). Só com as duas o servidor exige o token;
+  faltando uma, nada muda.
+- Recusa do Cloudflare (ou envio sem token) responde **erro de verdade**, com
+  "atualize a página e tente de novo", e não o sucesso falso das outras
+  barreiras: o widget está na página, não há critério a esconder, e quem cai
+  ali é muitas vezes gente (aba velha, bloqueador). Cloudflare fora do ar
+  **deixa passar** e registra no log.
+- Fora do aviso de cookies: é segurança, não rastreamento, e o Turnstile não
+  grava cookie.
+
+**Consequências.** Ligar exige criar o widget no painel do Cloudflare (conta
+gratuita; domínios `www.atra.com.br` e `atra.com.br`), colar a Site Key no
+admin e pôr a Secret Key no `.env.prod` da VM — quem tem SSH. Com a secreta
+errada no servidor, **todo** envio cai em "atualize a página"; o log mostra
+`invalid-input-secret`. Robô que já chegou ao RD não é apagado por isto: a
+limpeza dos leads de 02/12 é na RD.
+
+
+## D-84 — Banco de Talentos completo: 4 passos, RD só com o contato, ATRAIR com tudo
+
+**Data:** 09/12/2026. **Quem decidiu:** Leonardo. **Revê:** D-67 (o Trabalhe
+Conosco volta ao RD) e a lista de formatos do currículo de 26/11 (sai o `.doc`).
+
+**Contexto.** O ATRAIR passou a pedir CPF, RG, nascimento, estado civil e
+endereço nas vagas (item 403 de lá). O Banco de Talentos do site, para quem não
+achou vaga, pedia só contato, LinkedIn e currículo, e a rota do ATRAIR que o
+recebe descartava currículo, endereço e documentos.
+
+**Decisão.**
+
+- O formulário de `/carreiras#banco-talentos` começa **fechado**, atrás do
+  convite "Não achou sua vaga?", e abre em **4 passos em acordeão**: contato
+  (telefone e LinkedIn obrigatórios), dados pessoais (CPF com dígito
+  verificador, RG, nascimento, estado civil), endereço (CEP obrigatório,
+  preenchido pelo ViaCEP no navegador) e currículo (PDF ou `.docx`), com área,
+  senioridade, mensagem e o **aceite** do aviso de privacidade. O próximo passo
+  só abre com o atual válido; os concluídos mostram um resumo e "Editar".
+  Sem JavaScript, é um formulário comprido que a action confere inteiro.
+- **Expedição do RG e filiação ficam de fora**: só as vagas específicas do
+  ATRAIR pedem.
+- O site **grava primeiro** e depois entrega, cada destino por si:
+  - **RD Station**: volta a receber o Banco de Talentos (identificador
+    `site-trabalhe-conosco`, editável em Sistema → Integrações), **só com
+    nome, e-mail, telefone e LinkedIn** — é o RD que manda os e-mails
+    automáticos ao candidato. Nenhum campo personalizado deste kind vai, nem
+    com os `cf_` ligados. O aviso ao RH continua saindo do site, mesmo com o
+    RD aceitando (o RD fala com o candidato, não com o RH).
+  - **ATRAIR**: recebe tudo, currículo em base64, no contrato `POST
+    /api/public/talent-pool` com `formulario: "completo"` e `x-api-key`. O
+    resultado fica no cadastro (grupo `atrair`): entregue com o id, recusado
+    (400/401/503, espera alguém editar) ou falha passageira (429, 5xx, rede:
+    tenta de novo sozinho, 10 min dobrando até 12 h, 8 tentativas). A
+    varredura é um temporizador do processo (`lib/agendar-entregas.ts`), que
+    também tenta de novo o RD do Banco de Talentos nas primeiras 24 h.
+- **Segunda tranca do ATRAIR**: "O ATRAIR já recebe a candidatura completa"
+  (`atrair.talentPoolFull`), nasce **desligada**. O ATRAIR de antes do item A1
+  responde 201 ao corpo novo e joga fora currículo e documentos; enquanto a
+  caixa estiver desligada, as candidaturas esperam no admin e vão todas,
+  inteiras, nos 10 minutos seguintes a ligar.
+- O currículo aceita só **PDF e `.docx`**: o ATRAIR lê o texto com o
+  `mammoth`, que não abre o `.doc` antigo.
+
+**Consequências.** CPF, RG e endereço passam a existir em `form-submissions`,
+que editor e admin leem; a retenção de 6 meses (P-17) apaga o cadastro inteiro.
+Eles nunca vão ao RD, ao e-mail de aviso nem ao log. Cada inscrição volta a
+gastar um lead do plano do RD (o motivo da D-67): apagar o identificador em
+Sistema → Integrações desliga só o RD, sem mexer no ATRAIR.

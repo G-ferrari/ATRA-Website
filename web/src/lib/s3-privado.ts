@@ -42,3 +42,26 @@ export async function urlAssinadaDoPrivado(filename: string): Promise<string> {
     { expiresIn: EXPIRA_EM_SEGUNDOS },
   )
 }
+
+/* D-84: o servidor lendo um arquivo do bucket privado — o currículo que vai ao
+ * ATRAIR numa nova tentativa, quando o arquivo já não está na memória da
+ * action. Cliente próprio, com o endpoint **interno** (`S3_ENDPOINT`): aqui
+ * quem fala com o storage é o servidor, dentro da rede do compose, e o
+ * endpoint público do cliente acima pode nem resolver de dentro dele. */
+const clienteInterno = new S3Client({
+  endpoint: process.env.S3_ENDPOINT,
+  region: process.env.S3_REGION || 'us-east-1',
+  credentials: {
+    accessKeyId: process.env.S3_ACCESS_KEY || '',
+    secretAccessKey: process.env.S3_SECRET_KEY || '',
+  },
+  forcePathStyle: true,
+})
+
+export async function lerDoPrivado(filename: string): Promise<Buffer> {
+  const r = await clienteInterno.send(
+    new GetObjectCommand({ Bucket: process.env.S3_PRIVATE_BUCKET || 'atra-privado', Key: filename }),
+  )
+  if (!r.Body) throw new Error('arquivo vazio no bucket privado')
+  return Buffer.from(await r.Body.transformToByteArray())
+}

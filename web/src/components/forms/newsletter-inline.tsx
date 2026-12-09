@@ -5,6 +5,7 @@ import { useActionState, useEffect, useRef } from 'react'
 
 import { enviarFormulario, type Resultado } from '@/actions/formularios'
 import { CAMPO_ISCA } from '@/lib/anti-spam'
+import { VerificacaoHumana } from '@/components/forms/verificacao-humana'
 import { useRastrearEnvio } from '@/lib/use-rastrear-envio'
 
 /* MIG-103 — a caixa de newsletter da home, agora viva. Desde a D-64 (16/10) a
@@ -47,6 +48,8 @@ export function NewsletterInline({ placeholder }: { placeholder: string | null }
       <input type="hidden" name="kind" value="newsletter" />
       <input ref={carimbo} type="hidden" name="carimbo" defaultValue="0" />
       <input type="text" name={CAMPO_ISCA} tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px] h-0 w-0 opacity-0" />
+      {/* D-83: invisível quase sempre; sem a chave do Turnstile no admin, nada. */}
+      <VerificacaoHumana />
       <input
         type="email"
         name="email"

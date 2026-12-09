@@ -96,6 +96,11 @@ services:
       # da D-26 nunca esteve nesta lista: mesmo provisionada no `.env.prod`,
       # não chegava ao contêiner.
       RDSTATION_MARKETING_API_KEY: ${RDSTATION_MARKETING_API_KEY:-}
+      # D-83: verificação de humano nos formulários (Cloudflare Turnstile). A
+      # chave do site mora no admin (Sistema → Rastreamento); esta é a secreta,
+      # e só com as duas o servidor exige a verificação. Vazia, os formulários
+      # seguem só com isca, tempo e limite por IP.
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
       # MIG-102: candidaturas do Banco de Talentos seguem para o ATRAIR (R&S),
       # e a grade de /carreiras lista as vagas de lá (D-33).
       #

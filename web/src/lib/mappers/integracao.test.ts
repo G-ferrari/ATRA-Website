@@ -86,6 +86,7 @@ describe('toIntegracaoRd (D-54)', () => {
       download: 'site-download-material',
       consultores: 'site-solicitacao-consultores',
       diagnostico: 'site-diagnostico-maturidade',
+      talentos: 'site-trabalhe-conosco',
     })
     /* Só a newsletter nasce com tag: é por ela que o marketing segmenta. */
     expect(r.tags).toEqual({
@@ -95,6 +96,7 @@ describe('toIntegracaoRd (D-54)', () => {
       download: [],
       consultores: [],
       diagnostico: [],
+      talentos: [],
     })
   })
 

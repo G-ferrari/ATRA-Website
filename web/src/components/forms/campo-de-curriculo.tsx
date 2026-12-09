@@ -22,9 +22,9 @@ import type { Locale } from '@/lib/locales'
  * arquivo). A que vale é a da action — `conferirCurriculo` em `lib/curriculo.ts`. */
 
 const TEXTOS = {
-  pt: { rotulo: 'Anexar currículo *', dica: 'PDF ou Word, até 5 MB', trocar: 'clique para trocar' },
-  en: { rotulo: 'Attach résumé *', dica: 'PDF or Word, up to 5 MB', trocar: 'click to change' },
-  es: { rotulo: 'Adjuntar currículum *', dica: 'PDF o Word, hasta 5 MB', trocar: 'haga clic para cambiar' },
+  pt: { rotulo: 'Anexar currículo *', dica: 'PDF ou Word (.docx), até 5 MB', trocar: 'clique para trocar' },
+  en: { rotulo: 'Attach résumé *', dica: 'PDF or Word (.docx), up to 5 MB', trocar: 'click to change' },
+  es: { rotulo: 'Adjuntar currículum *', dica: 'PDF o Word (.docx), hasta 5 MB', trocar: 'haga clic para cambiar' },
 } as const
 
 const tamanho = (bytes: number) =>

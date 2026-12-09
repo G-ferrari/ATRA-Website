@@ -1,10 +1,7 @@
-import { Send, Upload } from 'lucide-react'
+import { Upload } from 'lucide-react'
 
-import { CampoDeCurriculo } from '@/components/forms/campo-de-curriculo'
-import { CampoDoLinkedin } from '@/components/forms/campo-do-linkedin'
-import { Formulario } from '@/components/forms/formulario'
+import { BancoDeTalentosEmPassos } from '@/components/forms/banco-de-talentos-em-passos'
 import { TechCornerBraces } from '@/components/ui'
-import { AREAS, SENIORIDADES } from '@/lib/banco-de-talentos'
 import type { Locale } from '@/lib/locales'
 import type { BlocoJobsList } from '@/types/content'
 
@@ -17,54 +14,11 @@ import { TextoDestacado } from './texto-destacado'
  * (`href="#banco-talentos"`). MIG-050 o portou como um `ctaContact` final, e a
  * página nasceu com a ordem trocada e 700px a menos.
  *
- * O envio é MIG-102: Server Action `enviarFormulario` (kind `talent-pool`)
- * grava em form-submissions e sincroniza com o ATRAIR (`lib/atrair.ts`) —
- * melhor esforço, o admin é a fonte primária. Os campos foram portados com o
- * visual do estado ativo, então ligar o envio não moveu um pixel.
- *
- * Os rótulos não vêm do CMS: são chrome de formulário, não texto de marketing
- * (D-22). Quem edita a página muda o painel da esquerda, não os campos. Os
- * `value` dos selects são os próprios rótulos, no idioma da página — o ATRAIR
- * normaliza os valores em inglês para pt-BR do lado de lá. */
-
-const TEXTOS = {
-  pt: {
-    nome: 'Nome Completo *',
-    email: 'E-mail Corporativo/Pessoal *',
-    telefone: 'Telefone / WhatsApp',
-    area: 'Área de atuação',
-    areas: AREAS.pt,
-    senioridade: 'Senioridade',
-    senioridades: SENIORIDADES.pt,
-    enviar: 'Enviar Candidatura',
-    sucesso: 'Candidatura recebida! Nossa equipe de recrutamento avaliará seu perfil e entrará em contato quando surgir uma oportunidade.',
-  },
-  en: {
-    nome: 'Full name *',
-    email: 'Work/personal e-mail *',
-    telefone: 'Phone / WhatsApp',
-    area: 'Field',
-    areas: AREAS.en,
-    senioridade: 'Seniority',
-    senioridades: SENIORIDADES.en,
-    enviar: 'Send application',
-    sucesso: 'Application received! Our recruiting team will review your profile and reach out when an opportunity comes up.',
-  },
-  es: {
-    nome: 'Nombre completo *',
-    email: 'Correo corporativo/personal *',
-    telefone: 'Teléfono / WhatsApp',
-    area: 'Área de actuación',
-    areas: AREAS.es,
-    senioridade: 'Seniority',
-    senioridades: SENIORIDADES.es,
-    enviar: 'Enviar postulación',
-    sucesso: '¡Postulación recibida! Nuestro equipo de selección evaluará su perfil y se pondrá en contacto cuando surja una oportunidad.',
-  },
-} as const
-
-const CAMPO =
-  'w-full bg-surface-2  rounded-[6px] px-3.5 py-2.5 text-xs text-text-main placeholder:text-text-muted focus:outline-none focus:border-primary transition-colors disabled:opacity-100'
+ * O envio é a Server Action `enviarFormulario` (kind `talent-pool`), que grava
+ * em form-submissions e depois entrega ao ATRAIR e ao RD, cada um por si
+ * (D-84). Os rótulos não vêm do CMS: são chrome de formulário, não texto de
+ * marketing (D-22). Quem edita a página muda o painel da esquerda e o aviso de
+ * privacidade, não os campos. */
 
 export function BancoDeTalentos({
   banco,
@@ -73,8 +27,6 @@ export function BancoDeTalentos({
   banco: NonNullable<BlocoJobsList['talentBank']>
   locale: Locale
 }) {
-  const t = TEXTOS[locale]
-
   return (
     <div
       id="banco-talentos"
@@ -109,75 +61,15 @@ export function BancoDeTalentos({
         </div>
       </div>
 
-      <div className="lg:w-7/12 p-8 lg:p-12 flex flex-col justify-center">
-        {/* Os `name` são os que a action lê (`name`/`email`/`phone`); `linkedin`,
-            `area` e `senioridade` são extras do kind `talent-pool`. */}
-        <Formulario kind="talent-pool" className="space-y-3.5" sucesso={t.sucesso}>
-          <input type="text" name="name" placeholder={t.nome} required className={CAMPO} />
-          <input type="email" name="email" placeholder={t.email} required className={CAMPO} />
+      <div className="lg:w-7/12 p-6 sm:p-8 lg:p-10 flex flex-col justify-center">
+        {/* D-84 (09/12): o formulário completo, em 4 passos, atrás do convite
+            "Não achou sua vaga?". Os campos, as regras e o envio moram no
+            componente; daqui vai só o aviso de privacidade do admin.
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            {/* Obrigatório desde 26/11, pedido do RH: é pelo perfil que ele
-                avalia o candidato. */}
-            <CampoDoLinkedin locale={locale} className={CAMPO} />
-            <input type="tel" name="phone" placeholder={t.telefone} className={`${CAMPO} self-start`} />
-          </div>
-
-          {/* ⚠️ NÃO existe seletor de vaga aqui, e é decisão (D-33). Este
-              formulário é para quem NÃO encontrou vaga que sirva: quem
-              encontrou clica no card da grade acima e se candidata na página
-              da vaga, no ATRAIR, com a descrição à vista. O seletor chegou a
-              existir (item 172 do ATRAIR) e foi retirado: eram duas portas
-              para a mesma coisa, e a de baixo não mostrava a vaga. */}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <select name="area" aria-label={t.area} className={CAMPO}>
-              <option value="">{t.area}</option>
-              {t.areas.map((a) => (
-                <option key={a} value={a}>
-                  {a}
-                </option>
-              ))}
-            </select>
-
-            <select name="senioridade" aria-label={t.senioridade} className={CAMPO}>
-              <option value="">{t.senioridade}</option>
-              {t.senioridades.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Obrigatório desde 26/11, junto com o LinkedIn. O arquivo vai
-              para Arquivos privados, que só o RH lê no admin. */}
-          <CampoDeCurriculo locale={locale} />
-
-          {/* O aviso de privacidade (RH e jurídico, em Sistema → Contato →
-              Candidaturas, D-67) vem antes do botão, para ser lido antes de
-              enviar. A action guarda no cadastro uma cópia do que estava
-              valendo. */}
-          {banco.aviso && (
-            <p
-              id="aviso-do-banco-de-talentos"
-              className="text-sm leading-relaxed text-text-muted whitespace-pre-line"
-            >
-              {banco.aviso}
-            </p>
-          )}
-
-          <div className="pt-2">
-            <button
-              type="submit"
-              aria-describedby={banco.aviso ? 'aviso-do-banco-de-talentos' : undefined}
-              className="w-full sm:w-auto bg-primary hover:bg-primary-dark text-white px-7 py-3 rounded-[6px] text-xs font-semibold transition-all cursor-pointer shadow-md shadow-primary/20 flex items-center justify-center gap-2 active:scale-95"
-            >
-              <Send size={13} aria-hidden />
-              <span>{t.enviar}</span>
-            </button>
-          </div>
-        </Formulario>
+            ⚠️ NÃO existe seletor de vaga ali, e é decisão (D-33): este
+            formulário é para quem NÃO encontrou vaga que sirva. Quem
+            encontrou se candidata na página da vaga, no ATRAIR. */}
+        <BancoDeTalentosEmPassos locale={locale} aviso={banco.aviso ?? null} />
       </div>
     </div>
   )
