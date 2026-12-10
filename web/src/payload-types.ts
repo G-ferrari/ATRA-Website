@@ -86,6 +86,7 @@ export interface Config {
     solutions: Solution;
     'specialist-roles': SpecialistRole;
     'ai-usage': AiUsage;
+    'ai-security-events': AiSecurityEvent;
     'form-submissions': FormSubmission;
     'private-files': PrivateFile;
     'payload-kv': PayloadKv;
@@ -115,6 +116,7 @@ export interface Config {
     solutions: SolutionsSelect<false> | SolutionsSelect<true>;
     'specialist-roles': SpecialistRolesSelect<false> | SpecialistRolesSelect<true>;
     'ai-usage': AiUsageSelect<false> | AiUsageSelect<true>;
+    'ai-security-events': AiSecurityEventsSelect<false> | AiSecurityEventsSelect<true>;
     'form-submissions': FormSubmissionsSelect<false> | FormSubmissionsSelect<true>;
     'private-files': PrivateFilesSelect<false> | PrivateFilesSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
@@ -12261,6 +12263,23 @@ export interface AiUsage {
   createdAt: string;
 }
 /**
+ * ATRA AI requests blocked by the site defenses, last 30 days. Without message text; the IP is masked.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "ai-security-events".
+ */
+export interface AiSecurityEvent {
+  id: number;
+  kind: 'rate-limit' | 'daily-cap' | 'human-check' | 'forged-history' | 'off-topic' | 'invalid-request' | 'model-error';
+  ipHash?: string | null;
+  detail?: string | null;
+  messages?: number | null;
+  length?: number | null;
+  locale?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * What visitors submitted through the forms. Personal data — treat it as such.
  *
  * This interface was referenced by `Config`'s JSON-Schema
@@ -12603,6 +12622,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'ai-usage';
         value: number | AiUsage;
+      } | null)
+    | ({
+        relationTo: 'ai-security-events';
+        value: number | AiSecurityEvent;
       } | null)
     | ({
         relationTo: 'form-submissions';
@@ -16587,6 +16610,20 @@ export interface SpecialistRolesSelect<T extends boolean = true> {
 export interface AiUsageSelect<T extends boolean = true> {
   day?: T;
   requests?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "ai-security-events_select".
+ */
+export interface AiSecurityEventsSelect<T extends boolean = true> {
+  kind?: T;
+  ipHash?: T;
+  detail?: T;
+  messages?: T;
+  length?: T;
+  locale?: T;
   updatedAt?: T;
   createdAt?: T;
 }

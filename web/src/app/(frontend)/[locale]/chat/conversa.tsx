@@ -6,11 +6,14 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { Icone } from '@/components/blocks/icones'
 import { rastrear } from '@/lib/rastreio'
+import { MAX_CHARS_POR_MENSAGEM } from '@/lib/chat'
 import { cn } from '@/lib/utils'
 import type { ConviteDeLead, ReferenciasDaIa } from '@/types/content'
 
 import { ConviteLead } from './convite-lead'
 import { RespostaDoModelo } from './ui-generativa'
+import { useVerificacaoDoChat } from './verificacao-do-chat'
+import { CHAVE_DA_PERGUNTA_DA_HOME } from '@/lib/pergunta-da-home'
 import type { Locale } from '@/lib/locales'
 
 /* Conversa com a ATRA AI — porte de `legacy/src/pages/Chat.tsx:163`.
@@ -27,7 +30,10 @@ import type { Locale } from '@/lib/locales'
  * citou, já com título, resumo e endereço conferidos pelo servidor (D-60). Fica
  * guardado na mensagem porque o catálogo muda — a resposta de dez minutos atrás
  * continua mostrando o cartão que tinha quando chegou. */
-type Mensagem = { role: 'user' | 'model'; content: string; referencias?: ReferenciasDaIa }
+/* `assinatura` (D-85) também só existe na resposta do modelo: é a prova de que
+ * a fala saiu do servidor, depois daquelas mesmas mensagens. Volta junto a cada
+ * envio; sem ela, o servidor descarta a fala. */
+type Mensagem = { role: 'user' | 'model'; content: string; referencias?: ReferenciasDaIa; assinatura?: string }
 
 const SUGESTOES = [
   {
@@ -83,6 +89,10 @@ export function Conversa({
   const fimRef = useRef<HTMLDivElement>(null)
   const router = useRouter()
   const jaEnviou = useRef(false)
+  /* D-85 — o passe que o servidor devolve depois da verificação humana. Vale
+     1 hora e sobrevive ao "Nova conversa". */
+  const passe = useRef<string | null>(null)
+  const { widget: verificacao, pedirToken } = useVerificacaoDoChat()
 
   useEffect(() => {
     fimRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -114,21 +124,39 @@ export function Conversa({
              padrão, qualquer que seja a página. */
           /* Só papel e texto voltam ao servidor: as referências são dele, e
              ele as recalcula para a resposta nova. */
-          body: JSON.stringify({ messages: historico.map(({ role, content }) => ({ role, content })), locale }),
+          body: JSON.stringify({
+            messages: historico.map(({ role, content, assinatura }) => ({ role, content, assinatura })),
+            locale,
+            ...(passe.current ? { passe: passe.current } : { verificacao: await pedirToken() }),
+          }),
         })
-        const dados = (await r.json()) as { text?: string; referencias?: ReferenciasDaIa; error?: string }
+        const dados = (await r.json()) as {
+          text?: string
+          referencias?: ReferenciasDaIa
+          assinatura?: string
+          passe?: string
+          error?: string
+          verificacao?: boolean
+        }
         if (!r.ok || dados.error) {
+          /* Passe recusado (venceu, ou o IP mudou): o próximo envio volta ao
+             widget. A pergunta fica na tela para a pessoa reenviar. */
+          if (dados.verificacao) passe.current = null
           setErro(dados.error ?? ERRO_GERAL)
           return
         }
-        setMensagens([...historico, { role: 'model', content: dados.text ?? '', referencias: dados.referencias }])
+        if (dados.passe) passe.current = dados.passe
+        setMensagens([
+          ...historico,
+          { role: 'model', content: dados.text ?? '', referencias: dados.referencias, assinatura: dados.assinatura },
+        ])
       } catch {
         setErro(ERRO_GERAL)
       } finally {
         setCarregando(false)
       }
     },
-    [locale],
+    [locale, pedirToken],
   )
 
   /* A caixa de conversa da home manda a primeira pergunta por query string.
@@ -136,7 +164,17 @@ export function Conversa({
   useEffect(() => {
     if (!mensagemInicial || jaEnviou.current) return
     jaEnviou.current = true
-    void enviar(mensagemInicial, [])
+    /* D-85 — só envia sozinho a pergunta que a própria pessoa digitou na caixa
+     * da home, que deixa a marca no `sessionStorage` deste site antes de
+     * navegar. Um link de fora com `?q=` (que qualquer um monta) só preenche a
+     * caixa: a pessoa lê e decide enviar. */
+    let daHome = false
+    try {
+      daHome = sessionStorage.getItem(CHAVE_DA_PERGUNTA_DA_HOME) === mensagemInicial
+      sessionStorage.removeItem(CHAVE_DA_PERGUNTA_DA_HOME)
+    } catch {}
+    if (daHome) void enviar(mensagemInicial, [])
+    else setTexto(mensagemInicial.slice(0, MAX_CHARS_POR_MENSAGEM))
   }, [mensagemInicial, enviar])
 
   return (
@@ -351,6 +389,7 @@ export function Conversa({
               <span className="hidden sm:inline">Enviar</span>
             </button>
           </form>
+          {verificacao}
           <div className="text-center mt-2">
             <p className="text-sm text-text-muted font-medium flex justify-center items-center gap-1.5">
               <Sparkles size={10} className="text-primary" aria-hidden /> POWERED BY ATRA AI • Inteligência para Negócios

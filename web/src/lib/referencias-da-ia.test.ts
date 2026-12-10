@@ -14,6 +14,7 @@ const CATALOGO: ConteudoRecomendavel[] = [
   { codigo: 'G3', tipo: 'segmento', titulo: 'Bancos', resumo: 'Para o setor financeiro.', href: '/segmentos/bancos' },
   { codigo: 'A128', tipo: 'artigo', titulo: 'O que é Data Mesh', resumo: 'Introdução ao conceito.', href: '/blog/o-que-e-data-mesh' },
   { codigo: 'P-CONTATO', tipo: 'pagina', titulo: 'Fale com a ATRA', resumo: '', href: '/contato' },
+  { codigo: 'R4', tipo: 'parceiro', titulo: 'Google Cloud', resumo: 'Parceria Google Cloud.', href: '/parceiros/google-cloud' },
 ]
 const ORIGENS = ['https://atra-hmg.duckdns.org', 'atra.com.br']
 
@@ -115,6 +116,24 @@ describe('link escrito pelo modelo', () => {
 
   it('link não cria referência: cartão é só por etiqueta', () => {
     expect(resolverReferencias('[Contato](/contato)', CATALOGO).referencias).toEqual({})
+  })
+})
+
+describe('selo de parceiro (D-85)', () => {
+  it('fica para parceiro publicado, pelo nome inteiro ou pela marca', () => {
+    for (const nome of ['Google Cloud', 'google cloud', 'Google']) {
+      expect(resolverReferencias(`Com o [UI_PARTNER:${nome}].`, CATALOGO).texto).toBe(`Com o [UI_PARTNER:${nome}].`)
+    }
+  })
+
+  it('vira texto simples para quem não é parceiro publicado', () => {
+    expect(resolverReferencias('Parceira da [UI_PARTNER:Oracle] e da [UI_PARTNER:Microsoft Azure].', CATALOGO).texto).toBe(
+      'Parceira da Oracle e da Microsoft Azure.',
+    )
+  })
+
+  it('sem parceiro no catálogo, nenhum selo sobrevive', () => {
+    expect(resolverReferencias('Com o [UI_PARTNER:Google Cloud].', []).texto).toBe('Com o Google Cloud.')
   })
 })
 

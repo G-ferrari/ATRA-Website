@@ -1,5 +1,7 @@
 import type { GlobalConfig } from 'payload'
 
+import { isAdmin, isEditorOrAdmin } from '@/access'
+
 /* Configuração da ATRA AI (D-12).
  *
  * ⚠️ O system prompt **sai do código** e vira campo editável. No legado ele é
@@ -16,7 +18,16 @@ export const AtraAi: GlobalConfig = {
   slug: 'atra-ai',
   label: { pt: 'ATRA AI', en: 'ATRA AI' },
   admin: { group: { pt: 'Configuração', en: 'Settings' } },
-  access: { read: () => true },
+  /* D-85 — fechado para fora. Com `read: () => true`, qualquer um lia em
+   * `/api/globals/atra-ai` a instrução da IA inteira e os limites (20 por
+   * hora, 500 por dia): o atacante sabia exatamente quanto tráfego derruba o
+   * teto. O site lê o global pela Local API, que não passa por aqui.
+   *
+   * E a edição é só do administrador, como a descrição do papel promete
+   * ("Administrador também altera … a IA"). Sem `update` declarado, o Payload
+   * liberava para qualquer usuário logado — um editor mudava a instrução ou
+   * desligava os limites. */
+  access: { read: isEditorOrAdmin, update: isAdmin },
   fields: [
     {
       name: 'enabled',

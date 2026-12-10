@@ -631,6 +631,16 @@ descarta currículo e documentos. ⚠️ O formulário envia por `onSubmit` +
 toda action, e uma recusa apagaria os 4 passos e o arquivo. CPF, RG e
 endereço nunca vão ao RD, ao e-mail de aviso nem ao log.
 
+**D-85 (10/12)**: a ATRA AI endurecida depois de um ataque pelo chat. As
+falas do assistente voltam **assinadas** (`lib/seguranca-da-ia.ts`, chave
+derivada do `PAYLOAD_SECRET`) e a sem assinatura não chega ao modelo; o
+porteiro lê as mesmas 12 mensagens; o Turnstile do D-83 vale também no chat
+(passe de 1 hora); todo bloqueio vira linha em Sistema → Segurança da IA
+(`ai-security-events`, sem texto, IP mascarado). O global `atra-ai` não é
+mais público e só admin edita. ⚠️ A assinatura cobre papel e texto exatos:
+a ilha tem de reenviar o `text` como chegou — um `trim()` ou formatação no
+navegador invalida a fala, e ela some do contexto em silêncio.
+
 A revisão crítica de 25/08 (MIG-140–147) fechou: IP confiável nos limites
 (`lib/ip.ts` — nunca ler `x-forwarded-for` primeiro), tetos do chat
 (`lib/chat.ts`), campos do formulário cortados, mídia sem SVG, cabeçalhos de

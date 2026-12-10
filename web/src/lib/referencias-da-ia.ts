@@ -112,6 +112,18 @@ export function resolverReferencias(
     return item ? citar(item) : etiqueta
   })
 
+  /* 2.1. O selo de parceiro (D-85). A tela desenha `[UI_PARTNER:nome]` com um
+          ícone de verificado ao lado, e nada conferia o nome: manipulado, o
+          chat punha o selo em quem não é parceiro da ATRA. Fica o selo só
+          para nome de parceiro publicado (as páginas de parceiro do
+          catálogo); outro nome vira texto simples. */
+  const parceiros = catalogo.filter((item) => item.tipo === 'parceiro').map((item) => normalizar(item.titulo))
+  saida = saida.replace(/\[UI_PARTNER:([^\]]+)\]/g, (etiqueta: string, nome: string) => {
+    const n = normalizar(nome)
+    const publicado = n.length >= 2 && parceiros.some((p) => p === n || p.split(' ').includes(n) || p.startsWith(`${n} `))
+    return publicado ? etiqueta : nome.trim()
+  })
+
   /* 3. Imagem em markdown: o navegador buscaria o endereço que o modelo
         escreveu, de qualquer servidor. Fica só o texto alternativo. */
   saida = saida.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')

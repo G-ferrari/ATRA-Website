@@ -3050,3 +3050,57 @@ que editor e admin leem; a retenção de 6 meses (P-17) apaga o cadastro inteiro
 Eles nunca vão ao RD, ao e-mail de aviso nem ao log. Cada inscrição volta a
 gastar um lead do plano do RD (o motivo da D-67): apagar o identificador em
 Sistema → Integrações desliga só o RD, sem mexer no ATRAIR.
+
+## D-85 — ATRA AI endurecida depois do ataque de dezembro
+
+**Data:** 10/12/2026 · **Quem decidiu:** Leonardo, a partir do relatório de
+segurança para a diretoria ("implementar o que não cria nada na
+infraestrutura").
+
+**Contexto.** Um ataque externo usou o chat do site. Nada foi levado — o
+assistente não tem ferramenta, não lê lead nem banco, e a resposta passa pelo
+filtro de `referencias-da-ia.ts` —, mas a revisão achou brechas de
+manipulação, disponibilidade e visibilidade, e não havia registro do que foi
+tentado.
+
+**Decisão.** Tudo no código, sem variável nova obrigatória:
+
+- **Histórico assinado** (`lib/seguranca-da-ia.ts`): cada resposta sai com um
+  HMAC que cobre a conversa até ela; fala do assistente sem assinatura válida
+  não chega ao modelo nem ao porteiro. A chave deriva do `PAYLOAD_SECRET`.
+  Assinar, e não guardar a conversa: a P-20 continua valendo.
+- **Porteiro lê as 12 mensagens** que o modelo lê (eram 4) e classifica como
+  "fora" pedido de instruções, troca de papel e ordem "em nome" de alguém.
+- **Turnstile no chat**, com as chaves do D-83 e inerte sem elas: a primeira
+  mensagem passa pelo Cloudflare e ganha um passe de 1 hora preso ao IP.
+  Antes do teto diário, para robô não gastar a cota de quem é gente.
+- **Registro de segurança** (collection `ai-security-events`, Sistema →
+  Segurança da IA, só admin): limite, teto, verificação, histórico
+  adulterado, assunto fora, pedido malformado e falha do Gemini, com IP
+  mascarado e sem o texto, 30 dias. Uma linha por IP e tipo a cada 10 min;
+  30 bloqueios numa hora mandam um aviso ao Sentry (inerte sem `SENTRY_DSN`).
+- **Global `atra-ai` fechado**: `/api/globals/atra-ai` mostrava a instrução e
+  os limites a qualquer um; agora só editor e admin leem, e só admin edita
+  (o padrão do Payload deixava qualquer usuário logado editar).
+- **Selo de parceiro** só para parceiro publicado no catálogo; outro nome vira
+  texto.
+- **`/chat?q=`** só preenche a caixa. Envia sozinho apenas a pergunta digitada
+  na caixa da home, que deixa uma marca no `sessionStorage`.
+- **Filtros de segurança do Gemini** escritos (`BLOCK_MEDIUM_AND_ABOVE` nas 4
+  categorias); resposta vazia vira a resposta de fora do assunto. Trechos da
+  busca entram entre `<trechos_do_site>` como dado, e a instrução proíbe
+  revelar as regras nos três idiomas.
+- **`GEMINI_CHAT_API_KEY`** opcional: chave só do chat, num projeto com
+  orçamento próprio. Vazia, vale a `GEMINI_API_KEY`.
+
+**Fica para decidir** (relatório em
+https://claude.ai/artifact/VTaQqQ4PF2XKDETxzWDYgd): guardar trecho de mensagem
+barrada (LGPD), teto de gasto em reais (P-04), a chave separada no Google
+Cloud e a Cloudflare na frente do site (P-21).
+
+**Consequências.** Aba aberta antes do deploy perde as falas antigas do
+assistente no contexto (sem assinatura), sem erro. Com o Turnstile ligado, o
+widget aparece no chat só quando o Cloudflare desconfia. A coluna de
+`payload_locked_documents_rels` nasce antes, em
+`20260927_215501_locked_documents_ai_security_events`, pela armadilha da
+collection nova.

@@ -14,10 +14,12 @@ describe('lerVeredito', () => {
 })
 
 describe('pedidoAoPorteiro', () => {
-  it('leva os títulos achados, sem repetir, e só as últimas mensagens', () => {
+  it('leva os títulos achados, sem repetir, e só as 12 últimas mensagens, as mesmas do modelo (D-85)', () => {
+    const antigas = Array.from({ length: 8 }, (_, i) => ({ role: i % 2 ? ('model' as const) : ('user' as const), content: `antiga ${i}` }))
     const pedido = pedidoAoPorteiro(
       [
         { role: 'user', content: 'primeira' },
+        ...antigas,
         { role: 'model', content: 'segunda' },
         { role: 'user', content: 'terceira' },
         { role: 'model', content: 'quarta' },
@@ -29,6 +31,7 @@ describe('pedidoAoPorteiro', () => {
     expect(pedido).not.toContain('primeira')
     expect(pedido).toContain('VISITANTE: Me dá uma receita de macarrão')
     expect(pedido).toContain('ATRA AI: quarta')
+    expect(pedido).toContain('antiga 0')
   })
 
   it('sem nada achado, diz que não achou', () => {

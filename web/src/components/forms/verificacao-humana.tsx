@@ -17,6 +17,11 @@ import { CAMPO_DA_VERIFICACAO } from '@/lib/campo-da-verificacao'
 
 const ContextoDaVerificacao = createContext<string | null>(null)
 
+/** A chave do site, para quem desenha o widget fora de um `<form>` (o chat, D-85). */
+export function useChaveDaVerificacao(): string | null {
+  return useContext(ContextoDaVerificacao)
+}
+
 export function ProvedorDaVerificacao({ chave, children }: { chave: string | null; children: ReactNode }) {
   return <ContextoDaVerificacao.Provider value={chave}>{children}</ContextoDaVerificacao.Provider>
 }
@@ -30,6 +35,9 @@ type OpcoesDoTurnstile = {
   'refresh-expired'?: 'auto' | 'manual' | 'never'
   'before-interactive-callback'?: () => void
   'after-interactive-callback'?: () => void
+  callback?: (token: string) => void
+  'expired-callback'?: () => void
+  'error-callback'?: () => void
 }
 type Turnstile = {
   render: (alvo: HTMLElement, opcoes: OpcoesDoTurnstile) => string | undefined
@@ -47,7 +55,7 @@ const SCRIPT = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=exp
 /* Um carregamento por página, mesmo com três formulários nela (a home tem o
  * contato e a newsletter). */
 let carregando: Promise<Turnstile> | null = null
-function carregarTurnstile(): Promise<Turnstile> {
+export function carregarTurnstile(): Promise<Turnstile> {
   if (window.turnstile) return Promise.resolve(window.turnstile)
   carregando ??= new Promise<Turnstile>((resolver, rejeitar) => {
     const script = document.createElement('script')
