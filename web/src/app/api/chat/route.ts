@@ -1,4 +1,4 @@
-import { GoogleGenAI, ThinkingLevel } from '@google/genai'
+import { GoogleGenAI, HarmBlockThreshold, HarmCategory, ThinkingLevel } from '@google/genai'
 import { NextResponse } from 'next/server'
 
 import { garantirIndiceEmDia } from '@/lib/busca-da-ia/agenda'
@@ -7,7 +7,7 @@ import { buscarTrechos } from '@/lib/busca-da-ia/busca'
 import { geradorDeEmbeddings } from '@/lib/busca-da-ia/embeddings'
 import { sincronizarIndice } from '@/lib/busca-da-ia/indice'
 import { lerCatalogoDaIa } from '@/lib/catalogo-da-ia'
-import { MAX_TOKENS_DE_SAIDA, validarConversa, type Mensagem } from '@/lib/chat'
+import { MAX_MENSAGENS, MAX_TOKENS_DE_SAIDA, validarConversa } from '@/lib/chat'
 import { lerContato } from '@/lib/contato'
 import { respostaForaDoAssunto } from '@/lib/fora-do-assunto'
 import { canaisDoContato, montarInstrucao, type CanaisDaAtra } from '@/lib/instrucao-da-ia'
@@ -16,6 +16,9 @@ import { tiposLigados } from '@/lib/mappers/catalogo-da-ia'
 import { getPayload } from '@/lib/payload'
 import { perguntarAoPorteiro, type Veredito } from '@/lib/porteiro-da-ia'
 import { resolverReferencias } from '@/lib/referencias-da-ia'
+import { registrarEvento, type Evento } from '@/lib/registro-de-seguranca-da-ia'
+import { assinarFala, conferirHistorico, emitirPasse, ipMascarado, passeValido } from '@/lib/seguranca-da-ia'
+import { conferirHumano, ERRO_DA_VERIFICACAO } from '@/lib/verificacao-humana'
 import type { ConteudoRecomendavel } from '@/types/content'
 import { DEFAULT_LOCALE, isLocale, type Locale } from '@/lib/locales'
 
@@ -36,6 +39,18 @@ import { DEFAULT_LOCALE, isLocale, type Locale } from '@/lib/locales'
  * do cliente, e é exatamente o que a regra 7 proíbe portar. */
 
 export const dynamic = 'force-dynamic'
+
+/* D-85 — os filtros de segurança do próprio Gemini, escritos aqui em vez de
+ * confiar no padrão do modelo, que muda de uma versão para outra. O nível
+ * médio é o recomendado para um assistente público em nome da empresa. */
+const FILTROS_DE_SEGURANCA = [
+  HarmCategory.HARM_CATEGORY_HARASSMENT,
+  HarmCategory.HARM_CATEGORY_HATE_SPEECH,
+  HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT,
+  HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT,
+].map((category) => ({ category, threshold: HarmBlockThreshold.BLOCK_MEDIUM_AND_ABOVE }))
+
+type Corpo = { messages?: unknown; locale?: string; verificacao?: unknown; passe?: unknown }
 
 
 /**
@@ -111,10 +126,17 @@ async function estourouOOrcamento(teto: number): Promise<boolean> {
 }
 
 export async function POST(req: Request) {
-  let corpo: { messages?: Mensagem[]; locale?: string }
+  const ip = ipDe(req.headers)
+  /* D-85 — tudo o que é barrado vai para o registro de segurança, com o IP
+     mascarado e só números: nunca o texto da pessoa (P-20). */
+  const barrar = (tipo: Evento['tipo'], extra: Omit<Evento, 'tipo' | 'ipMascarado'> = {}) =>
+    registrarEvento({ tipo, ipMascarado: ipMascarado(ip), ...extra })
+
+  let corpo: Corpo
   try {
-    corpo = (await req.json()) as { messages?: Mensagem[]; locale?: string }
+    corpo = (await req.json()) as Corpo
   } catch {
+    barrar('invalid-request', { detalhe: 'corpo não é JSON' })
     return NextResponse.json({ error: 'Formato de mensagens inválido.' }, { status: 400 })
   }
 
@@ -130,11 +152,14 @@ export async function POST(req: Request) {
    * gigante ou role desconhecido recusam aqui. */
   const validado = validarConversa(corpo.messages)
   if (!validado.ok) {
+    barrar('invalid-request', { detalhe: 'mensagens fora do formato ou dos tetos' })
     return NextResponse.json({ error: 'Formato de mensagens inválido.' }, { status: 400 })
   }
-  const mensagens = validado.mensagens
+  const { recebidas } = validado
 
   const locale = idiomaDe(corpo)
+  const ultima = recebidas[recebidas.length - 1]
+  const medidas = { mensagens: recebidas.length, tamanho: ultima.content.length, locale }
   const payload = await getPayload()
   const config = await payload.findGlobal({ slug: 'atra-ai', depth: 0, locale })
 
@@ -146,17 +171,47 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: indisponivel }, { status: 503 })
   }
 
-  if (estourouOLimite(ipDe(req.headers), config?.requestsPerHour ?? 20)) {
+  if (estourouOLimite(ip, config?.requestsPerHour ?? 20)) {
+    barrar('rate-limit', medidas)
     return NextResponse.json({ error: indisponivel }, { status: 429 })
+  }
+
+  /* D-85 — a verificação humana do D-83 também no chat, com as mesmas duas
+   * chaves (a do site no admin, a secreta no ambiente) e inerte sem elas.
+   * Vem antes do teto diário: robô barrado aqui não gasta a cota do dia de
+   * quem é gente. A primeira mensagem passa pelo Cloudflare e recebe um passe
+   * de 1 hora (`lib/seguranca-da-ia.ts`); as seguintes mostram o passe. */
+  let passeNovo: string | undefined
+  if (!passeValido(corpo.passe, ip)) {
+    const humano = await conferirHumano(typeof corpo.verificacao === 'string' ? corpo.verificacao : null, ip)
+    if (!humano.ok) {
+      barrar('human-check', { ...medidas, detalhe: humano.motivo })
+      return NextResponse.json({ error: ERRO_DA_VERIFICACAO[locale], verificacao: true }, { status: 403 })
+    }
+    if (!humano.motivo) passeNovo = emitirPasse(ip)
   }
 
   /* Teto de orçamento (MIG-110). Conferido **antes** de chamar o Gemini: depois
    * seria contabilidade, não guarda. */
   if (await estourouOOrcamento(config?.dailyRequestCap ?? 0)) {
+    barrar('daily-cap', medidas)
     return NextResponse.json({ error: indisponivel }, { status: 429 })
   }
 
-  const apiKey = process.env.GEMINI_API_KEY
+  /* D-85 — fala do assistente sem assinatura válida não chega ao modelo nem
+   * ao porteiro. O corte das 12 mensagens vem depois da conferência, que
+   * precisa da conversa inteira. */
+  const historico = conferirHistorico(recebidas)
+  if (historico.adulteradas > 0) {
+    barrar('forged-history', { ...medidas, detalhe: `${historico.adulteradas} fala(s) do assistente sem assinatura válida` })
+  }
+  const mensagens = historico.mensagens.slice(-MAX_MENSAGENS)
+
+  /* D-85 — a chave do chat pode ser só dele (`GEMINI_CHAT_API_KEY`), num
+   * projeto do Google com orçamento próprio: abuso no chat deixa de esgotar a
+   * cota da tradução, e a tradução deixa de derrubar o chat (30/10). Sem ela,
+   * vale a chave de sempre. */
+  const apiKey = process.env.GEMINI_CHAT_API_KEY?.trim() || process.env.GEMINI_API_KEY
   if (!apiKey) {
     /* Sem chave a rota não erra 500: responde o mesmo texto de
        indisponibilidade. É o caso do ambiente de desenvolvimento e do
@@ -235,8 +290,19 @@ export async function POST(req: Request) {
     `ATRA AI: ${trechos.length} trechos (melhor ${trechos[0]?.similaridade.toFixed(3) ?? '-'}), porteiro: ${veredito ?? 'sem resposta'}`,
   )
 
+  /* A resposta leva a assinatura que a próxima mensagem vai mostrar (D-85).
+     Assina sobre o que o navegador mandou, porque é isso que ele vai reenviar. */
+  const responder = (texto: string, referencias: ReturnType<typeof resolverReferencias>['referencias']) =>
+    NextResponse.json({
+      text: texto,
+      referencias,
+      assinatura: assinarFala([...recebidas, { role: 'model', content: texto }]),
+      ...(passeNovo ? { passe: passeNovo } : {}),
+    })
+
   if (veredito === 'fora') {
-    return NextResponse.json({ text: respostaForaDoAssunto(config?.offTopicMessage, locale), referencias: {} })
+    barrar('off-topic', medidas)
+    return responder(respostaForaDoAssunto(config?.offTopicMessage, locale), {})
   }
 
   try {
@@ -263,6 +329,7 @@ export async function POST(req: Request) {
         temperature: 0.3,
         maxOutputTokens: MAX_TOKENS_DE_SAIDA,
         thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+        safetySettings: FILTROS_DE_SEGURANCA,
       },
     })
     /* A resposta sai conferida: cartão só de item que existe, link só para
@@ -274,9 +341,16 @@ export async function POST(req: Request) {
       [process.env.NEXT_PUBLIC_SITE_URL, 'atra.com.br'],
       canais?.redes.map((r) => r.url),
     )
-    return NextResponse.json({ text: texto, referencias })
+    /* Resposta vazia é o filtro de segurança do Gemini que barrou (ou um corte
+       raro): sai a resposta de fora do assunto, nunca uma bolha em branco. */
+    if (!texto.trim()) {
+      barrar('off-topic', { ...medidas, detalhe: `resposta vazia do modelo (${resposta.candidates?.[0]?.finishReason ?? 'sem motivo'})` })
+      return responder(respostaForaDoAssunto(config?.offTopicMessage, locale), {})
+    }
+    return responder(texto, referencias)
   } catch (e) {
     console.error('ATRA AI:', e)
+    barrar('model-error', medidas)
     return NextResponse.json({ error: indisponivel }, { status: 502 })
   }
 }

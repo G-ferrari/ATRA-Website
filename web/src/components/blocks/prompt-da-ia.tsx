@@ -6,6 +6,7 @@ import { useState } from 'react'
 
 import { TechHorizontalLine, TechVerticalLine } from '@/components/ui'
 import { larguraOticaCss } from '@/lib/logo'
+import { CHAVE_DA_PERGUNTA_DA_HOME } from '@/lib/pergunta-da-home'
 import { hrefDe } from '@/lib/routes'
 import type { Locale } from '@/lib/locales'
 import type { BlocoHomeHero } from '@/types/content'
@@ -38,6 +39,10 @@ export function PromptDaIa({
   const enviar = () => {
     const limpo = texto.trim()
     if (!limpo) return
+    /* D-85 — a marca que deixa o chat enviar sozinho (`lib/pergunta-da-home.ts`). */
+    try {
+      sessionStorage.setItem(CHAVE_DA_PERGUNTA_DA_HOME, limpo)
+    } catch {}
     router.push(`${hrefDe('chat', locale)}?q=${encodeURIComponent(limpo)}`)
   }
 

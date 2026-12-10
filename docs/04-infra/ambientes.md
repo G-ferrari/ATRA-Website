@@ -71,6 +71,7 @@ Levantado em 17/08/2026, por DNS e headers públicos:
 | `S3_ENDPOINT` / `S3_BUCKET` | MinIO local | storage do host | não |
 | `S3_ACCESS_KEY` / `S3_SECRET_KEY` | `.env.local` | gerenciador do host | **sim** |
 | `GEMINI_API_KEY` | `.env.local` | gerenciador do host | **sim** |
+| `GEMINI_CHAT_API_KEY` | vazio (o chat usa a `GEMINI_API_KEY`) | opcional (D-85): chave só do chat, num projeto do Google com orçamento próprio | **sim** |
 | `RESEND_API_KEY` | vazio (loga no console) | **reserva** desde a D-78: só vale com `SMTP_HOST` vazio. Nunca entregou em produção (domínio sem verificação no Resend) | **sim** |
 | `SMTP_HOST` / `SMTP_PORT` | vazio (sem envio) | `smtp-relay.gmail.com` / `587` — retransmissão do Google Workspace (D-78). Preenchido, vence o Resend | não |
 | `SMTP_USER` / `SMTP_PASSWORD` | vazio | conta do Workspace do site e a **senha de app** dela (D-78). Sem usuário, a retransmissão só aceita pelo IP | **sim** (a senha) |

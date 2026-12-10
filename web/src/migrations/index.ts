@@ -62,6 +62,7 @@ import * as migration_20260927_163411_add_tracking from './20260927_163411_add_t
 import * as migration_20260927_215331_add_image_grid from './20260927_215331_add_image_grid';
 import * as migration_20260927_215400_partner_showcase_source from './20260927_215400_partner_showcase_source';
 import * as migration_20260927_215500_locked_documents_press from './20260927_215500_locked_documents_press';
+import * as migration_20260927_215501_locked_documents_ai_security_events from './20260927_215501_locked_documents_ai_security_events';
 import * as migration_20260927_215510_locked_documents_forms from './20260927_215510_locked_documents_forms';
 import * as migration_20260927_215600_solutions_badge from './20260927_215600_solutions_badge';
 import * as migration_20260927_215700_rich_text_body_size from './20260927_215700_rich_text_body_size';
@@ -142,6 +143,7 @@ import * as migration_20261028_195814_resultado_do_diagnostico from './20261028_
 import * as migration_20261104_150000_retomar_carga_do_espanhol from './20261104_150000_retomar_carga_do_espanhol';
 import * as migration_20261202_131320_verificacao_humana from './20261202_131320_verificacao_humana';
 import * as migration_20261209_212908_banco_de_talentos_completo from './20261209_212908_banco_de_talentos_completo';
+import * as migration_20261210_184858_ai_security_events from './20261210_184858_ai_security_events';
 
 export const migrations = [
   {
@@ -463,6 +465,11 @@ export const migrations = [
     up: migration_20260927_215500_locked_documents_press.up,
     down: migration_20260927_215500_locked_documents_press.down,
     name: '20260927_215500_locked_documents_press',
+  },
+  {
+    up: migration_20260927_215501_locked_documents_ai_security_events.up,
+    down: migration_20260927_215501_locked_documents_ai_security_events.down,
+    name: '20260927_215501_locked_documents_ai_security_events',
   },
   {
     up: migration_20260927_215510_locked_documents_forms.up,
@@ -862,6 +869,11 @@ export const migrations = [
   {
     up: migration_20261209_212908_banco_de_talentos_completo.up,
     down: migration_20261209_212908_banco_de_talentos_completo.down,
-    name: '20261209_212908_banco_de_talentos_completo'
+    name: '20261209_212908_banco_de_talentos_completo',
+  },
+  {
+    up: migration_20261210_184858_ai_security_events.up,
+    down: migration_20261210_184858_ai_security_events.down,
+    name: '20261210_184858_ai_security_events',
   },
 ];

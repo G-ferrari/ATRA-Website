@@ -14,7 +14,25 @@ const msg = (content: string, role: 'user' | 'model' = 'user') => ({ role, conte
 describe('validarConversa', () => {
   it('aceita uma conversa normal', () => {
     const r = validarConversa([msg('Olá'), msg('Oi! Como posso ajudar?', 'model'), msg('Quero saber de dados')])
-    expect(r).toEqual({ ok: true, mensagens: expect.any(Array) })
+    expect(r).toEqual({ ok: true, mensagens: expect.any(Array), recebidas: expect.any(Array) })
+  })
+
+  it('leva a assinatura de cada fala em `recebidas`, e não em `mensagens` (D-85)', () => {
+    const r = validarConversa([msg('Olá'), { ...msg('Oi!', 'model'), assinatura: 'abc' }, msg('Quero saber de dados')])
+    if (!r.ok) throw new Error('recusou')
+    expect(r.recebidas[1]).toEqual({ role: 'model', content: 'Oi!', assinatura: 'abc' })
+    expect(r.mensagens[1]).toEqual({ role: 'model', content: 'Oi!' })
+  })
+
+  it('recusa assinatura que não é texto ou é longa demais, e conversa que não termina no visitante', () => {
+    expect(validarConversa([msg('Olá'), { ...msg('Oi!', 'model'), assinatura: 42 }, msg('e?')]).ok).toBe(false)
+    expect(validarConversa([msg('Olá'), { ...msg('Oi!', 'model'), assinatura: 'x'.repeat(500) }, msg('e?')]).ok).toBe(false)
+    expect(validarConversa([msg('Olá'), msg('Oi!', 'model')]).ok).toBe(false)
+  })
+
+  it('recusa mais de 200 mensagens no corpo', () => {
+    const muitas = Array.from({ length: 201 }, (_, i) => msg(`m${i}`))
+    expect(validarConversa(muitas).ok).toBe(false)
   })
 
   it('recusa o que não é lista, e lista vazia', () => {

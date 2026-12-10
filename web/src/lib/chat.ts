@@ -19,8 +19,19 @@ export type Mensagem = { role: 'user' | 'model'; content: string }
 export const MAX_MENSAGENS = 12
 export const MAX_CHARS_POR_MENSAGEM = 2000
 export const MAX_TOKENS_DE_SAIDA = 1024
+/* D-85 — quantas mensagens a rota aceita receber. O corte de `MAX_MENSAGENS`
+ * vem depois da conferência das assinaturas, que precisa do histórico inteiro;
+ * este teto só impede um corpo de milhares de mensagens. */
+export const MAX_MENSAGENS_RECEBIDAS = 200
+/** Uma assinatura de `lib/seguranca-da-ia.ts` tem 43 caracteres. */
+const MAX_CHARS_DA_ASSINATURA = 128
 
-type Resultado = { ok: true; mensagens: Mensagem[] } | { ok: false }
+/* `recebidas` é a conversa inteira, com a assinatura de cada fala do
+ * assistente, para a conferência do histórico (D-85). `mensagens` é o recorte
+ * que caberia ao modelo, sem a conferência. */
+type Resultado =
+  | { ok: true; mensagens: Mensagem[]; recebidas: (Mensagem & { assinatura?: string })[] }
+  | { ok: false }
 
 /* MIG-149 (D-29) — o recorte da conversa que acompanha o lead do chat.
  *
@@ -42,17 +53,28 @@ export function contextoDoLead(mensagens: Mensagem[]): string {
 }
 
 export function validarConversa(entrada: unknown): Resultado {
-  if (!Array.isArray(entrada) || entrada.length === 0) return { ok: false }
+  if (!Array.isArray(entrada) || entrada.length === 0 || entrada.length > MAX_MENSAGENS_RECEBIDAS) return { ok: false }
 
-  const mensagens: Mensagem[] = []
+  const recebidas: (Mensagem & { assinatura?: string })[] = []
   for (const item of entrada) {
     if (typeof item !== 'object' || item === null) return { ok: false }
-    const { role, content } = item as { role?: unknown; content?: unknown }
+    const { role, content, assinatura } = item as { role?: unknown; content?: unknown; assinatura?: unknown }
     if (role !== 'user' && role !== 'model') return { ok: false }
     if (typeof content !== 'string' || content.trim() === '') return { ok: false }
     if (content.length > MAX_CHARS_POR_MENSAGEM) return { ok: false }
-    mensagens.push({ role, content })
+    if (assinatura !== undefined && (typeof assinatura !== 'string' || assinatura.length > MAX_CHARS_DA_ASSINATURA)) {
+      return { ok: false }
+    }
+    recebidas.push(typeof assinatura === 'string' ? { role, content, assinatura } : { role, content })
   }
 
-  return { ok: true, mensagens: mensagens.slice(-MAX_MENSAGENS) }
+  /* A última mensagem é a pergunta nova: tem de ser do visitante. Uma conversa
+     que termina com fala do assistente não pede resposta nenhuma. */
+  if (recebidas[recebidas.length - 1].role !== 'user') return { ok: false }
+
+  return {
+    ok: true,
+    mensagens: recebidas.slice(-MAX_MENSAGENS).map(({ role, content }) => ({ role, content })),
+    recebidas,
+  }
 }

@@ -29,6 +29,7 @@ import { Partners } from './collections/Partners'
 import { Posts } from './collections/Posts'
 import { PrivateFiles } from './collections/PrivateFiles'
 import { Resources } from './collections/Resources'
+import { AiSecurityEvents } from './collections/AiSecurityEvents'
 import { AiUsage } from './collections/AiUsage'
 import { FormSubmissions } from './collections/FormSubmissions'
 import { Segments } from './collections/Segments'
@@ -78,7 +79,7 @@ const COLECOES = [
   Users, Media, Topics, Testimonials,
   Cases, Forms, GlossaryTerms, Jobs, Pages, Posts, Press, Resources, Webinars,
   Clients, Partners, Segments, Solutions, SpecialistRoles,
-  AiUsage, FormSubmissions, PrivateFiles,
+  AiUsage, AiSecurityEvents, FormSubmissions, PrivateFiles,
 ].map(traduzidaSeFor)
 
 export default buildConfig({
@@ -107,13 +108,14 @@ export default buildConfig({
    * ver `hooks/revalidar.ts`. Aplicado aqui, programaticamente, e não
    * collection a collection: são 16 arquivos que esqueceriam o hook um a um.
    *
-   * ⚠️ As três exclusões não são otimização, são correção: `ai-usage` grava a
-   * CADA requisição do chat e `form-submissions` a cada lead — com o hook, cada
+   * ⚠️ As exclusões não são otimização, são correção: `ai-usage` grava a
+   * CADA requisição do chat, `ai-security-events` a cada pedido barrado e
+   * `form-submissions` a cada lead — com o hook, cada
    * visitante do chat esvaziaria o cache do site inteiro. `users` não desenha
    * página nenhuma. */
   collections: comRevalidacao(
     COLECOES,
-    ['users', 'ai-usage', 'form-submissions', 'private-files'],
+    ['users', 'ai-usage', 'ai-security-events', 'form-submissions', 'private-files'],
   ),
 
   /* D-77: os globais de texto de visitante pedem a tradução para o espanhol ao
